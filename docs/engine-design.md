@@ -343,14 +343,16 @@ Data about the learner across every NPC (observed vocabulary, error patterns, to
 
 ### Conversations and continuity
 
-A conversation is an ephemeral encounter with its own id. It is not identified by its participant set. Continuity lives in relationships: a group encounter writes to each present learner's relationship with each present NPC, and a learner who returns later, alone or with others, resumes through their own relationships. In the 1:1 case a conversation is a thin handle over the relationship's history.
+A conversation is an ephemeral encounter with its own id and a participant list; one-on-one is a group of two. It is not identified by its participant set. Continuity lives in relationships: a group encounter writes to each present learner's relationship with each present NPC, and a learner who returns later, alone or with others, resumes through their own relationships. An NPC that arrives while a learner is in a conversation joins that conversation. Separate parallel threads (for example texting another NPC) remain possible.
 
-### Addressing, overhearing and silence
+**History starts when you join (2026-11-28).** Each message records its audience: the participants present when it was sent, including the sender. A participant, learner or NPC, sees only the messages whose audience includes them, so leaving and rejoining needs no special case. A relationship's history receives each message whose audience includes both its learner and its NPC. The same message may appear in several relationships under one message id. This replaces the earlier idea of a 1:1 conversation as a thin handle over the relationship's history.
+
+**NPC memory is not filtered by audience (decided 2026-11-28).** When replying, an NPC may draw on anything in its own history, including things the others present did not witness, as a person would. Filtering it would make the NPC visibly forget when someone joins. The audience rule still limits which messages a learner is shown, but an NPC may repeat or refer to earlier content. The platform is not a place for confidences and should be presented that way, especially for shared sessions. For now (decided), that context is the current conversation plus the NPC's history with the people present. Memory of absent learners is left for later.
 
 - An NPC replies to one addressed learner message at a time and calibrates to that learner (level, prefs). It does not try to answer several learners at once.
 - The transcript is visible to every participant in an encounter, so a learner overhears asides between others. Private whispers are out of scope.
 - Silence is explicit. A turn emits a turn-started event, then either the reply or a turn-skipped event with a reason, so a client can tell a deliberate non-response from latency. Skipping starts as policy ("not addressed to this NPC"); letting the model choose silence comes later.
-- Events reach each participant through a subscription as well as the per-call stream.
+- Events reach each learner only through that learner's event feed (2026-11-28).
 
 ### Language and translation
 
@@ -376,4 +378,63 @@ Out of scope: NPC-to-NPC conversations, per-learner credentials, mixed payers, p
 
 ### What changes in the code
 
-Open until the spike is done: `Session` stops owning language defaults and a single learner; conversation history moves to `Relationship`; `converse(learner, npc)` replaces `converse(npc)`; join, leave and add-NPC operations and event subscription are added; concurrency on one conversation (a lock per conversation); a `SessionStore` for long-running sessions; participant limits. The footprint today is about 21 `session.learner` references in `src` and about 60 `start_session`/`converse` call sites, mostly tests. Events already carry the learner id as `speaker_id` (done 2026-10-28), which is the seam for shared conversations.
+Open until the spike is done: `Session` stops owning language defaults and a single learner; history moves out of today's `Conversation` into audience-tagged messages and `Relationship`; `converse` takes a learner id; join, leave and add-NPC operations and the learner event feed are added; turn ordering on each conversation; a `SessionStore` for long-running sessions; participant limits. The footprint today is about 21 `session.learner` references in `src` and about 60 `start_session`/`converse` call sites, mostly tests. Events already carry the learner id as `speaker_id` (done 2026-10-28), which is the seam for shared conversations.
+
+### API sketch (proposed, spike step 1)
+
+Status: **draft**, revised 2026-11-28. Behavior marked decided below is settled; exact names and signatures are still proposals. This is the shape of the calls only. The event vocabulary, the exact concurrency behavior and the migration plan are the spike's next steps. The sketch applies the frontend-agnostic test: the engine knows participants and relationships, never positions or distance. A wrapper that detects proximity just calls `converse(learner_id, npc_id)`.
+
+#### Today, for contrast
+
+`Engine.start_session(learner, prefs, features)` returns a `Session` that owns one `Learner`, session-wide `prefs` and `features`, and `conversations: dict[npc_id, Conversation]`. `Session.converse(npc)` gets or creates the conversation, and a `Conversation` owns its history. Preferences resolve conversation, then session, then learner, then natural default.
+
+#### Proposed
+
+```python
+engine = Engine(providers=...)
+session = engine.start_session()                  # a container; no learner, no language
+
+session.join(learner)                             # Learner is unchanged: it carries its own prefs/features
+session.leave(learner_id)
+session.add_npc(npc)                              # Npc is unchanged
+session.remove_npc(npc_id)
+
+feed = session.subscribe(learner_id)              # the only way events reach this learner
+
+conv = session.converse(learner_id, npc_id)       # get-or-create the active encounter
+conv.add_participant(other_id)                    # a learner or an NPC joins this conversation
+conv.remove_participant(other_id)
+await conv.send_text(learner_id, text, to=npc_id) # submits only; results arrive on the feed
+
+async for event in feed: ...                      # own turns and others', tagged by conversation_id
+
+rel = session.relationship(learner_id, npc_id)    # durable record; loaded through the RelationshipStore
+rel.prefs, rel.features, rel.notes, rel.state     # per-NPC choices and wrapper-owned data
+```
+
+Decisions this sketch makes:
+
+1. **The learner id is always required (decided 2026-11-28).** There is no single-learner shortcut: `engine.start_session()` takes no learner, and `session.learner` is removed. The existing call sites and tests are rewritten. The API is designed for one or many learners and one or many NPCs.
+2. **Session-wide prefs and features go away.** `Session.set_prefs` and `set_features` are removed, as are the `prefs`/`features` arguments to `start_session`. Their replacements are a learner's own defaults (changed with `dataclasses.replace` and re-joining, or a small `session.update_learner(learner)`) and the per-NPC overrides on the relationship. Resolution becomes relationship, then learner, then natural default, always bounded by the NPC's constraints.
+3. **Features split by who owns them.** `expression` is an NPC capability: on when the NPC supports it, unless the learner turns it off for that relationship. `corrections` is a learner opt-in, with a per-relationship override. `resolve_features` takes `(relationship, learner, npc)` instead of `(conversation, session, learner)`.
+4. **Conversations have participant lists (decided 2026-11-28).** One-on-one is a group of two. Each message records its audience, as described under Conversations and continuity. `converse()` returns the same active conversation for the same pair until it is closed. Its behavior once that conversation has grown into a group is open.
+5. **One feed per learner (decided 2026-11-28).** The feed is the only way events arrive, so nothing is delivered twice. It carries the learner's own turns and every conversation they are part of, never other people's private ones. Each conversation event carries a `conversation_id`, so a client can sort parallel threads. `send_text` only submits; it no longer streams events back. Corrections go only to the author of the message. The CLI, TUI and tests are reworked to read the feed.
+6. **Participant lifecycle events.** `join`, `leave`, `add_npc` and `remove_npc` each emit a session-level event (`ParticipantJoined`, `ParticipantLeft`, `NpcAdded`, `NpcRemoved`) to the subscribers. `SessionStarted` stays and loses its single `learner_id`. Leaving removes that learner from their active conversations, closes any left with no learner, and flushes their relationships to the store.
+7. **Limits.** `start_session(max_learners=None, max_npcs=None)`; joining past a limit raises `SessionFull`. Unset means unlimited, which is today's behavior.
+
+#### Turn ordering (decided 2026-11-28)
+
+There is no interruption mechanic, for text or voice. A message sent while a reply is in progress is accepted and held until that reply finishes, then processed as a response to the full generated reply. Held messages are processed in order, and different conversations never wait on each other. NPCs hold no turn state, so two learners can talk to the same NPC in separate conversations at once.
+
+This is an accepted limitation. Revisit it only if usage shows interruptions are common; measuring how often they happen is a possible later step. One option for then is to keep the full reply, record a cutoff reported by the client, and show the model only the text up to it. For voice, that depends on the client knowing how much audio played, with precision limited by what the speech provider reports.
+
+Still to detail: whether the wait ends before corrections are produced (proposed: yes), whether the number of held messages is bounded, and how errors and cancellation affect them.
+
+#### What stays out of the sketch
+
+Participant lists and per-message audiences are now part of the model, but building full group encounters (scenario E) is not yet scheduled: reply selection with several NPCs, speaker labels in prompts and per-learner translations are not designed. Translation jobs, usage events and `SessionStore` are covered by the Spend visibility epic and the next spike steps.
+
+#### Open questions
+
+- What does `converse(learner_id, npc_id)` return when that pair's active conversation has become a group, or when more than one conversation contains them?
+- Which NPC replies when a message in a group names no addressee?
