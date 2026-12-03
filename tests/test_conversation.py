@@ -1,7 +1,5 @@
-import asyncio
-
 import pytest
-from conftest import FakeLLM, new_session, talk
+from conftest import FakeLLM, GatedLLM, new_session, settle, talk, turn
 
 from crowspeak_engine import (
     EngineError,
@@ -20,7 +18,7 @@ ON = Features(expression=True)
 
 
 async def collect(conv, text):
-    return [e async for e in conv.send_text(text)]
+    return await turn(conv, text)
 
 
 async def test_normal_turn_event_sequence(session, llm):
@@ -69,13 +67,12 @@ def test_start_event(session):
     assert ev.session_id == session.session_id
 
 
-async def test_cancellation_mid_stream_persists_partial_reply_as_interrupted(session, llm):
-    llm.chunks = ["Hel", "lo", " world"]
+async def test_closing_the_session_mid_stream_keeps_the_partial_reply(learner):
+    session = new_session(GatedLLM(), learner)
     conv = talk(session)
-    gen = conv.send_text("hi")
-    await gen.__anext__()  # "Hel"
-    await gen.__anext__()  # "lo"
-    await gen.aclose()  # consumer disconnects before " world" / TurnCompleted
+    await conv.send_text(learner.id, "hi")
+    await settle()  # "Hel", "lo" have arrived
+    await session.close()
 
     assert [m.role for m in conv.history] == ["user", "assistant"]
     reply = conv.history[-1]
@@ -83,25 +80,15 @@ async def test_cancellation_mid_stream_persists_partial_reply_as_interrupted(ses
     assert reply.interrupted is True
 
 
-async def test_cancellation_before_any_output_rolls_back(learner):
-    hung = asyncio.Event()
-
-    class HangingLLM:
-        calls: list[list[dict]] = []
-
-        async def stream(self, messages):
-            self.calls.append(messages)
-            await hung.wait()
-            yield "unreachable"  # pragma: no cover
-
-    conv = talk(new_session(HangingLLM(), learner))
-    task = asyncio.ensure_future(collect(conv, "hi"))
-    await asyncio.sleep(0)  # let send_text append the user message and start streaming
-    task.cancel()
-    with pytest.raises(asyncio.CancelledError):
-        await task
+async def test_closing_the_session_before_any_output_rolls_back(learner):
+    session = new_session(GatedLLM(chunks=()), learner)
+    conv = talk(session)
+    await conv.send_text(learner.id, "hi")
+    await settle()
+    await session.close()
 
     assert conv.history == []
+    assert session.relationship(learner.id, "default").history == []
 
 
 async def test_multi_npc_events_are_isolated_per_conversation(session, llm):
@@ -176,13 +163,12 @@ async def test_reply_with_only_a_tag_still_completes(session, llm):
     assert events[-1].message.content == ""
 
 
-async def test_cancellation_persists_clean_text_and_raw(session, llm):
-    llm.chunks = ["[happy] Hel", "lo", " world"]
+async def test_a_partial_reply_keeps_clean_text_and_raw(learner):
+    session = new_session(GatedLLM(chunks=("[happy] Hel",), rest=("lo",)), learner)
     conv = talk(session, features=ON)
-    gen = conv.send_text("hi")
-    await gen.__anext__()  # ExpressionChange(happy)
-    await gen.__anext__()  # "Hel"
-    await gen.aclose()
+    await conv.send_text(learner.id, "hi")
+    await settle()
+    await session.close()
 
     reply = conv.history[-1]
     assert reply.interrupted is True

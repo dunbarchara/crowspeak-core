@@ -1,4 +1,4 @@
-"""Domain events yielded by the engine. Clients render these however they like."""
+"""Domain events delivered on a learner's feed. Clients render these however they like."""
 
 from __future__ import annotations
 
@@ -25,6 +25,46 @@ class ConversationEvent(Event):
 
 
 @dataclass(frozen=True, kw_only=True)
+class ParticipantJoined(ConversationEvent):
+    """`speaker_id` entered the conversation (a new, resumed or reopened one)."""
+
+
+@dataclass(frozen=True, kw_only=True)
+class ParticipantLeft(ConversationEvent):
+    """`speaker_id` was removed from the conversation."""
+
+
+@dataclass(frozen=True, kw_only=True)
+class LearnerMessage(ConversationEvent):
+    """A learner message was accepted. Published at once, even if it must wait its turn."""
+
+    message: Message
+
+
+@dataclass(frozen=True, kw_only=True)
+class TurnStarted(ConversationEvent):
+    """The NPC `speaker_id` is now replying to the learner message `message_id`."""
+
+    message_id: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class TurnSkipped(ConversationEvent):
+    """The learner message `message_id` will get no reply and is not kept (for example
+    it was still waiting when its author left)."""
+
+    message_id: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class TurnFinished(ConversationEvent):
+    """Nothing more will follow for the learner message `message_id`: the reply and any
+    corrections are done, or have failed."""
+
+    message_id: str
+
+
+@dataclass(frozen=True, kw_only=True)
 class TranscriptDelta(ConversationEvent):
     text: str
     role: Role
@@ -47,11 +87,14 @@ class TurnCompleted(ConversationEvent):
 class EngineError(ConversationEvent):
     message: str
     recoverable: bool = True
+    # The learner message whose turn failed. That message is rolled back out of history.
+    message_id: str | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
 class CorrectionsReady(ConversationEvent):
-    """Feedback on the learner's message `message_id`. Follows that turn's TurnCompleted."""
+    """Feedback on the learner's message `message_id`. Follows that turn's TurnCompleted.
+    Delivered only to the message's author."""
 
     message_id: str
     corrections: Corrections

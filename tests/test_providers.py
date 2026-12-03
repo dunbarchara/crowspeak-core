@@ -1,7 +1,7 @@
 import dataclasses
 
 import pytest
-from conftest import FakeAnalyzerLLM, FakeLLM, new_session, talk
+from conftest import FakeAnalyzerLLM, FakeLLM, new_session, talk, turn
 
 from crowspeak_engine import (
     JOB_CORRECTIONS,
@@ -109,7 +109,7 @@ async def test_npc_job_provider_streams_the_reply(learner):
     providers = Providers(default=default, jobs={JOB_NPC: npc})
     conv = talk(new_session(None, learner, providers=providers))
 
-    events = [e async for e in conv.send_text("hi")]
+    events = await turn(conv, "hi")
 
     assert [e for e in events if isinstance(e, TurnCompleted)][0].message.content == "npc"
     assert npc.calls and default.calls == []
@@ -137,4 +137,4 @@ async def test_converse_fails_fast_when_the_npc_provider_cannot_stream(learner):
 
 
 async def _drain(conv):
-    return [e async for e in conv.send_text("Ayer yo fui al mercado y compré unos manzana.")]
+    return await turn(conv, "Ayer yo fui al mercado y compré unos manzana.")

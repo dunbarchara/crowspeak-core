@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 import time
 import uuid
@@ -10,8 +11,9 @@ from dataclasses import dataclass, field
 
 from .conversation import Conversation
 from .errors import UnsupportedSchemaVersion
-from .events import SessionStarted
+from .events import Event, ParticipantJoined, SessionStarted
 from .features import Features
+from .feed import Feed
 from .llm.providers import Providers
 from .npc import Npc
 from .prefs import InteractionPrefs, resolve_prefs
@@ -22,6 +24,8 @@ SCHEMA_VERSION = 1
 
 # Seconds after a one-on-one's last message during which `converse` resumes it.
 DEFAULT_RESUME_WINDOW = 3600.0
+# Seconds a turn waits for corrections before giving up and letting the queue move on.
+DEFAULT_CORRECTIONS_TIMEOUT = 15.0
 
 
 @dataclass(frozen=True)
@@ -87,6 +91,7 @@ class Session:
         relationships: RelationshipStore | None = None,
         resume_window: float = DEFAULT_RESUME_WINDOW,
         clock: Callable[[], float] = time.time,
+        corrections_timeout: float = DEFAULT_CORRECTIONS_TIMEOUT,
     ) -> None:
         self.session_id = str(uuid.uuid4())
         self._providers = providers
@@ -96,6 +101,58 @@ class Session:
         self.learners: dict[str, Learner] = {}
         self.npcs: dict[str, Npc] = {}
         self.conversations: dict[str, Conversation] = {}
+        self.corrections_timeout = corrections_timeout
+        # Ended conversations whose last reply is still being generated.
+        self._finishing: dict[str, Conversation] = {}
+        self._feeds: list[Feed] = []
+        self.closed = False
+
+    # ---- feeds and lifetime ----------------------------------------------------------
+
+    def subscribe(self, learner_id: str) -> Feed:
+        """The learner's event feed, the only way events arrive. Subscribe before the
+        things you want to see: nothing is replayed."""
+        self.check_open()
+        self.learner(learner_id)
+        feed = Feed(learner_id, self._feeds.remove)
+        self._feeds.append(feed)
+        return feed
+
+    def publish(self, learner_id: str, event: Event) -> None:
+        """Deliver `event` to the learner's feeds (used by conversations)."""
+        for feed in self._feeds:
+            if feed.learner_id == learner_id:
+                feed.put(event)
+
+    def conversation_idle(self, conversation: Conversation) -> None:
+        """Called by a conversation whose turn queue has emptied."""
+        self._finishing.pop(conversation.conversation_id, None)
+
+    def check_open(self) -> None:
+        if self.closed:
+            raise RuntimeError("this session is closed")
+
+    async def wait_idle(self) -> None:
+        """Wait until no conversation has a turn in progress or waiting."""
+        while True:
+            everyone = [*self.conversations.values(), *self._finishing.values()]
+            workers = [w for c in everyone if (w := c.worker) is not None]
+            if not workers:
+                return
+            await asyncio.wait(workers)
+
+    async def close(self) -> None:
+        """Shut down: cancel turns in progress (partial replies are kept, marked
+        interrupted) and close every feed."""
+        self.closed = True
+        everyone = [*self.conversations.values(), *self._finishing.values()]
+        workers = [w for c in everyone if (w := c.worker) is not None]
+        for worker in workers:
+            worker.cancel()
+        if workers:
+            await asyncio.wait(workers)
+        for feed in list(self._feeds):
+            feed.close()
 
     def now(self) -> float:
         """The session clock, in Unix epoch seconds (UTC, so time zones and travel never matter).
@@ -122,6 +179,8 @@ class Session:
         for conv in self.conversations_of(learner_id):
             conv.remove_participant(learner_id)
         del self.learners[learner_id]
+        for feed in [f for f in self._feeds if f.learner_id == learner_id]:
+            feed.close()
 
     def add_npc(self, npc: Npc) -> Npc:
         """Add an NPC. Raises ValueError if the id is taken by a learner or an NPC."""
@@ -166,11 +225,14 @@ class Session:
         features: Features | None,
     ) -> Learner:
         """Change a learner's default prefs and features. Atomic: raises ConstraintError,
-        changing nothing, if one of their conversations' NPCs can't accommodate the prefs.
+        changing nothing, if an NPC they have a relationship with (and who is in the
+        session) can't accommodate the prefs.
         Features apply from each conversation's next turn."""
         updated = dataclasses.replace(self.learner(learner_id), prefs=prefs, features=features)
-        for conv in self.conversations_of(learner_id):
-            resolve_prefs(updated.language, conv.npc, conv.prefs, prefs)
+        for npc in self.npcs.values():
+            rel = self.relationships.get(learner_id, npc.id)
+            if rel is not None:
+                resolve_prefs(updated.language, npc, rel.prefs, prefs)
         self.learners[learner_id] = updated
         return updated
 
@@ -180,6 +242,8 @@ class Session:
     def close_conversation(self, conversation: Conversation) -> None:
         """Called by a conversation that has lost its last learner."""
         self.conversations.pop(conversation.conversation_id, None)
+        if conversation.worker is not None:
+            self._finishing[conversation.conversation_id] = conversation
 
     def converse(
         self,
@@ -194,9 +258,13 @@ class Session:
 
         `prefs` and `features`, if given, become this learner's overrides for this NPC.
         """
+        self.check_open()
         learner = self.learner(learner_id)
         npc = self.npc(npc_id)
         conv = self._active_between(learner_id, npc_id)
+        opening = conv is None
+        if conv is None:
+            conv = self._finishing_between(learner_id, npc)
         if conv is None:
             conv = self._resume(learner_id, npc)
         if conv is None:
@@ -205,13 +273,32 @@ class Session:
             conv.set_prefs(prefs)
         if features is not None:
             conv.set_features(features)
+        self._finishing.pop(conv.conversation_id, None)
         self.conversations[conv.conversation_id] = conv
+        if opening:
+            conv.participants = [learner_id, npc_id]
+            self.publish(
+                learner_id,
+                ParticipantJoined(
+                    session_id=self.session_id,
+                    conversation_id=conv.conversation_id,
+                    speaker_id=learner_id,
+                ),
+            )
         return conv
 
     def _active_between(self, learner_id: str, npc_id: str) -> Conversation | None:
         pair = {learner_id, npc_id}
         for conv in self.conversations.values():
             if set(conv.participants) == pair:
+                return conv
+        return None
+
+    def _finishing_between(self, learner_id: str, npc: Npc) -> Conversation | None:
+        """An ended conversation still generating its last reply: reopen that same object,
+        so the reply lands in the conversation the learner comes back to."""
+        for conv in self._finishing.values():
+            if conv.learner_id == learner_id and conv.npc is npc:
                 return conv
         return None
 

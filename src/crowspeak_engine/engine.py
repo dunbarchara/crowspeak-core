@@ -10,7 +10,7 @@ from .generators import GenerationError, Generator, GeneratorContext, validate
 from .llm.base import LLMProvider
 from .llm.providers import JOB_CORRECTIONS, Providers
 from .relationships import RelationshipStore
-from .session import DEFAULT_RESUME_WINDOW, Learner, Session
+from .session import DEFAULT_CORRECTIONS_TIMEOUT, DEFAULT_RESUME_WINDOW, Learner, Session
 
 T = TypeVar("T")
 
@@ -48,12 +48,17 @@ class Engine:
         relationships: RelationshipStore | None = None,
         resume_window: float = DEFAULT_RESUME_WINDOW,
         clock: Callable[[], float] = time.time,
+        corrections_timeout: float = DEFAULT_CORRECTIONS_TIMEOUT,
     ) -> Session:
         """A new, empty session: add learners with `join` and NPCs with `add_npc`.
         `resume_window` is how many seconds after its last message a one-on-one can be
         resumed; `clock` (Unix epoch seconds, default `time.time`) is injectable for tests."""
         return Session(
-            self._providers, relationships=relationships, resume_window=resume_window, clock=clock
+            self._providers,
+            relationships=relationships,
+            resume_window=resume_window,
+            clock=clock,
+            corrections_timeout=corrections_timeout,
         )
 
     async def generate(self, generator: Generator[T], learner: Learner, **params: Any) -> T:

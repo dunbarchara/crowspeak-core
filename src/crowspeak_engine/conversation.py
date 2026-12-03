@@ -5,19 +5,26 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import uuid
-from typing import TYPE_CHECKING, AsyncIterator
+from collections import deque
+from typing import TYPE_CHECKING
 
 from .analyzers import AnalyzerContext, CorrectionsAnalyzer, Turn
 from .conversation_types import Message, Role
 from .corrections import Corrections
+from .errors import QueueFull
 from .events import (
     AnalyzerError,
     CorrectionsReady,
     EngineError,
     Event,
     ExpressionChange,
+    LearnerMessage,
+    ParticipantLeft,
     TranscriptDelta,
     TurnCompleted,
+    TurnFinished,
+    TurnSkipped,
+    TurnStarted,
 )
 from .expression import DEFAULT_EXPRESSION, EXPRESSIONS, Expression, ExpressionTagParser
 from .features import Features, ResolvedFeatures, resolve_features
@@ -32,6 +39,13 @@ if TYPE_CHECKING:
 
 # How many earlier messages the analyzer sees as context (it reviews only the newest one).
 ANALYZER_HISTORY = 4
+# The most learner messages a conversation holds while a reply is in progress.
+MAX_WAITING = 5
+
+
+@dataclasses.dataclass(frozen=True)
+class _Turn:
+    message: Message
 
 
 def npc_context(history: list[Message], npc_id: str) -> list[Message]:
@@ -42,9 +56,14 @@ def npc_context(history: list[Message], npc_id: str) -> list[Message]:
 
 
 class Conversation:
-    """Owns the transcript and turn loop for one learner/Npc pair. The learner's defaults
+    """Owns the transcript and turn queue for one learner/Npc pair. The learner's defaults
     come from the (world-level) Session it belongs to; the per-NPC overrides and the
     durable history live on the learner's `Relationship` with this NPC.
+
+    `send_text` only submits: replies run one at a time in a task the conversation owns,
+    and everything that happens arrives on the learner's feed. A message sent during a
+    reply waits for it (and its corrections) and is answered as a response to the whole
+    reply; there is no interruption.
 
     A conversation is active until its last learner is removed with `remove_participant`
     (walking away or leaving). It can then be resumed through `Session.converse`.
@@ -68,17 +87,37 @@ class Conversation:
         self.history: list[Message] = history if history is not None else []
         self._providers = providers
         self._llm = providers.for_job(JOB_NPC, "stream")  # fail at converse(), not mid-turn
-        self._analysis_tasks: set[asyncio.Task] = set()  # keeps tasks alive until done
+        self._last_learner = session.learner(learner_id)
+        self._current: _Turn | None = None  # the turn in flight
+        self._waiting: deque[_Turn] = deque()
+        self._worker: asyncio.Task | None = None
         self.resolve()  # fail fast on constraint violations
 
     @property
     def learner(self) -> Learner:
-        return self.session.learner(self.learner_id)
+        # A reply still in flight outlives a learner who left, so keep the last one seen.
+        self._last_learner = self.session.learners.get(self.learner_id, self._last_learner)
+        return self._last_learner
 
     @property
     def active(self) -> bool:
         """False once the learner (or the NPC) has been removed."""
         return self.learner_id in self.participants and self.npc.id in self.participants
+
+    @property
+    def busy(self) -> bool:
+        """True while a turn is in flight (and so possibly others are waiting)."""
+        return self._current is not None
+
+    @property
+    def pending(self) -> list[Message]:
+        """Learner messages still waiting their turn. Not yet in `history`."""
+        return [t.message for t in self._waiting]
+
+    @property
+    def worker(self) -> asyncio.Task | None:
+        """The task running this conversation's turns, if one is running."""
+        return self._worker if self._worker is not None and not self._worker.done() else None
 
     @property
     def relationship(self) -> Relationship:
@@ -109,9 +148,16 @@ class Conversation:
         """Take someone out of the conversation (the exit hook: a learner walks away or
         leaves). Their relationship keeps the history. Once no learner (or no NPC) is left
         the conversation is inactive and `Session.converse` may resume it within the resume
-        window."""
+        window.
+
+        A reply already in flight still finishes and is saved. Waiting messages that can
+        no longer be answered are dropped (`TurnSkipped`)."""
         if participant_id not in self.participants:
             raise KeyError(f"{participant_id!r} is not in this conversation")
+        while self._waiting:
+            turn = self._waiting.popleft()
+            self._publish(TurnSkipped(message_id=turn.message.id, **self._ids(self.learner_id)))
+        self._publish(ParticipantLeft(**self._ids(participant_id)))
         self.participants.remove(participant_id)
         if not self.active:
             self.session.close_conversation(self)
@@ -147,12 +193,19 @@ class Conversation:
 
     # ---- history ---------------------------------------------------------------------
 
-    def _new_message(self, role: Role, author_id: str, content: str, **kw: object) -> Message:
+    def _new_message(
+        self,
+        role: Role,
+        author_id: str,
+        content: str,
+        audience: frozenset[str] | None = None,
+        **kw: object,
+    ) -> Message:
         return Message(
             role=role,
             content=content,
             author_id=author_id,
-            audience=frozenset(self.participants),
+            audience=frozenset(self.participants) if audience is None else audience,
             conversation_id=self.conversation_id,
             timestamp=self.session.now(),
             **kw,  # type: ignore[arg-type]
@@ -219,25 +272,93 @@ class Conversation:
 
         async def run() -> Corrections:
             result = await analyzer.analyze(context)
-            # Attached here, not by the consumer, so it lands even if the consumer left.
             self._attach_corrections(message.id, result)
             return result
 
-        task = asyncio.create_task(run())
-        self._analysis_tasks.add(task)
-        task.add_done_callback(self._analysis_tasks.discard)
-        return task
+        return asyncio.create_task(run())
 
-    async def send_text(self, text: str) -> AsyncIterator[Event]:
-        """Send a learner message and stream the Npc's reply as events."""
-        analyzer = self._corrections_analyzer()  # may raise: fail before touching history
+    # ---- turns -----------------------------------------------------------------------
+
+    async def send_text(self, learner_id: str, text: str) -> str:
+        """Submit a learner message and return its id; the reply arrives on the feed.
+
+        Problems known now raise and nothing is accepted: KeyError (not a participant),
+        RuntimeError (ended conversation or closed session), ConstraintError,
+        ProviderError (corrections on with no JSON-capable provider) and QueueFull.
+        """
+        self.session.check_open()
         if not self.active:
             raise RuntimeError("this conversation has ended; call Session.converse to resume it")
-        user_message = self._new_message("user", self.learner_id, text)
-        analysis = (
-            self._start_analysis(analyzer, user_message, list(self.history)) if analyzer else None
-        )
+        if learner_id != self.learner_id or learner_id not in self.participants:
+            raise KeyError(f"learner {learner_id!r} is not in this conversation")
+        self.resolve()
+        self._corrections_analyzer()
+        if len(self._waiting) >= MAX_WAITING:
+            raise QueueFull(f"{MAX_WAITING} messages are already waiting for a reply")
+
+        turn = _Turn(self._new_message("user", learner_id, text))
+        self._publish(LearnerMessage(message=turn.message, **self._ids(learner_id)))
+        if self._current is None:
+            self._current = turn
+            self._worker = asyncio.create_task(self._work())
+        else:
+            self._waiting.append(turn)
+        return turn.message.id
+
+    async def _work(self) -> None:
+        try:
+            while self._current is not None:
+                message = self._current.message
+                try:
+                    await self._run_turn(message)
+                except Exception as e:  # never stall the queue
+                    self._discard_unanswered(message)
+                    self._publish(
+                        EngineError(
+                            message=f"{type(e).__name__}: {e}",
+                            message_id=message.id,
+                            **self._ids(self.npc.id),
+                        )
+                    )
+                self._publish(TurnFinished(message_id=message.id, **self._ids(self.npc.id)))
+                self._current = self._waiting.popleft() if self._waiting else None
+        finally:
+            self._current = None
+            self._waiting.clear()
+            self.session.conversation_idle(self)
+
+    def _discard_unanswered(self, message: Message) -> None:
+        """Roll back a learner message that never got any reply."""
+        if self.history and self.history[-1].id == message.id:
+            self._discard(message)
+
+    def _publish(self, event: Event) -> None:
+        self.session.publish(self.learner_id, event)
+
+    async def _run_turn(self, user_message: Message) -> None:
+        """Reply to one learner message, publishing events as they happen. Settings are
+        read now, at the start of the turn."""
+        analyzer = self._corrections_analyzer()
+        earlier = list(self.history)
         self._record(user_message)
+        # Whoever could see the message sees the reply, even if they walk away meanwhile.
+        audience = user_message.audience
+        ids = self._ids(self.npc.id)
+        self._publish(TurnStarted(message_id=user_message.id, **ids))
+        analysis = (
+            self._start_analysis(analyzer, user_message, earlier) if analyzer is not None else None
+        )
+        try:
+            if not await self._reply(user_message, audience):
+                return  # failed and rolled back; the corrections are moot
+            if analyzer is not None and analysis is not None:
+                await self._report_corrections(analyzer.name, analysis, user_message.id)
+        finally:
+            if analysis is not None and not analysis.done():
+                analysis.cancel()
+
+    async def _reply(self, user_message: Message, audience: frozenset[str]) -> bool:
+        """Stream the NPC's reply. False if the provider failed."""
         ids = self._ids(self.npc.id)
         chunks: list[str] = []  # clean text, tags stripped
         raw_chunks: list[str] = []  # as the model produced it
@@ -247,84 +368,66 @@ class Conversation:
         parser = ExpressionTagParser()
         expressed = False  # with expression on, every turn gets one before its first text
 
-        def render(items: list[str | Expression]) -> list[Event]:
+        def render(items: list[str | Expression]) -> None:
             nonlocal expressed
-            events: list[Event] = []
             for item in items:
                 if isinstance(item, Expression):
                     if emit_expression:
                         expressed = True
-                        events.append(ExpressionChange(label=item.label, **ids))
+                        self._publish(ExpressionChange(label=item.label, **ids))
                     continue
                 if emit_expression and not expressed:
                     expressed = True
-                    events.append(ExpressionChange(label=DEFAULT_EXPRESSION, **ids))
+                    self._publish(ExpressionChange(label=DEFAULT_EXPRESSION, **ids))
                 chunks.append(item)
-                events.append(TranscriptDelta(text=item, role="assistant", **ids))
-            return events
+                self._publish(TranscriptDelta(text=item, role="assistant", **ids))
 
-        # True once the stream has settled one way or another (finished normally, or a
-        # provider error was already handled below) — i.e. no cancellation cleanup needed.
-        settled = False
+        def reply_message(**kw: object) -> Message:
+            return self._new_message(
+                "assistant",
+                self.npc.id,
+                "".join(chunks),
+                raw="".join(raw_chunks),
+                audience=audience,
+                **kw,
+            )
+
         try:
-            try:
-                async for delta in self._llm.stream(self.to_api_messages()):
-                    raw_chunks.append(delta)
-                    for event in render(parser.feed(delta)):
-                        yield event
-                for event in render(parser.finish()):
-                    yield event
-                settled = True
-            except Exception as e:
+            async for delta in self._llm.stream(self.to_api_messages()):
+                raw_chunks.append(delta)
+                render(parser.feed(delta))
+            render(parser.finish())
+        except asyncio.CancelledError:
+            # Only session shutdown cancels a turn: keep what arrived, if anything.
+            if chunks:
+                self._record(reply_message(interrupted=True))
+            else:
                 self._discard(user_message)
-                if analysis:
-                    analysis.cancel()  # the message it was about is gone
-                yield EngineError(message=str(e), recoverable=True, **ids)
-                settled = True
-                return
-        finally:
-            # Reached on cancellation (GeneratorExit / asyncio.CancelledError) mid-stream,
-            # i.e. `settled` is still False because neither branch above ran to completion.
-            # Can't yield an event here (the consumer, by definition, has stopped listening)
-            # — just keep history coherent so a later reader can resume the conversation.
-            if not settled:
-                if chunks:
-                    self._record(
-                        self._new_message(
-                            "assistant",
-                            self.npc.id,
-                            "".join(chunks),
-                            interrupted=True,
-                            raw="".join(raw_chunks),
-                        )
-                    )
-                else:
-                    self._discard(user_message)
-                    if analysis:
-                        analysis.cancel()
+            raise
+        except Exception as e:
+            self._discard(user_message)
+            self._publish(EngineError(message=str(e), message_id=user_message.id, **ids))
+            return False
 
         if emit_expression and not expressed:  # reply with no text at all
-            yield ExpressionChange(label=DEFAULT_EXPRESSION, **ids)
-        message = self._new_message(
-            "assistant", self.npc.id, "".join(chunks), raw="".join(raw_chunks)
-        )
+            self._publish(ExpressionChange(label=DEFAULT_EXPRESSION, **ids))
+        message = reply_message()
         self._record(message)
-        yield TranscriptDelta(text="", role="assistant", final=True, **ids)
-        yield TurnCompleted(message=message, **ids)
+        self._publish(TranscriptDelta(text="", role="assistant", final=True, **ids))
+        self._publish(TurnCompleted(message=message, **ids))
+        return True
 
-        if analyzer is not None and analysis is not None:
-            learner_ids = self._ids(self.learner_id)
-            try:
-                # Shielded so a consumer that leaves here doesn't cancel the analysis.
-                corrections = await asyncio.shield(analysis)
-            except Exception as e:
-                yield AnalyzerError(
-                    analyzer=analyzer.name,
-                    message_id=user_message.id,
-                    message=str(e),
-                    **learner_ids,
-                )
-            else:
-                yield CorrectionsReady(
-                    message_id=user_message.id, corrections=corrections, **learner_ids
-                )
+    async def _report_corrections(
+        self, analyzer_name: str, analysis: asyncio.Task, message_id: str
+    ) -> None:
+        ids = self._ids(self.learner_id)
+        timeout = self.session.corrections_timeout
+        try:
+            corrections = await asyncio.wait_for(analysis, timeout)
+        except Exception as e:
+            reason = f"timed out after {timeout:g} s" if isinstance(e, TimeoutError) else str(e)
+            self._publish(
+                AnalyzerError(analyzer=analyzer_name, message_id=message_id, message=reason, **ids)
+            )
+        else:
+            self._publish(CorrectionsReady(message_id=message_id, corrections=corrections, **ids))

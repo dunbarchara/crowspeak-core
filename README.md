@@ -33,7 +33,7 @@ import asyncio
 
 from crowspeak_engine import (
     Engine, LanguageProfile, Learner, Npc, Proficiency, ProviderConfig, Providers, Target,
-    TranscriptDelta, build_provider,
+    TranscriptDelta, TurnFinished, build_provider,
 )
 
 provider = build_provider(ProviderConfig(kind="local"))  # any OpenAI-compatible server
@@ -46,17 +46,22 @@ conversation = session.converse(learner.id, "default")
 
 
 async def main() -> None:
-    async for event in conversation.send_text("Hola, ¿cómo estás?"):
+    feed = session.subscribe(learner.id)  # the only way events arrive
+    await conversation.send_text(learner.id, "Hola, ¿cómo estás?")  # submits only
+    async for event in feed:
         if isinstance(event, TranscriptDelta):
             print(event.text, end="")
+        elif isinstance(event, TurnFinished):
+            break
+    await session.close()
 
 
 asyncio.run(main())
 ```
 
 The engine does no I/O of its own: you pass it a configured provider (explicitly, as above, or
-with `providers_from_env()` in `crowspeak_engine.llm` for scripts and tests) and it yields
-events. Saving learners is also yours to do: `Learner.to_dict()` / `Learner.from_dict()` plus the
+with `providers_from_env()` in `crowspeak_engine.llm` for scripts and tests) and delivers
+events on each learner's feed. Saving learners is also yours to do: `Learner.to_dict()` / `Learner.from_dict()` plus the
 `LearnerStore` protocol. See [docs/engine-design.md](docs/engine-design.md).
 
 ### Developing the engine alongside a consumer

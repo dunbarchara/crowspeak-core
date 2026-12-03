@@ -1,5 +1,5 @@
 import pytest
-from conftest import new_session, talk
+from conftest import new_session, talk, turn
 
 from crowspeak_engine import (
     ConstraintError,
@@ -59,8 +59,7 @@ async def test_history_is_per_npc_and_survives_return(session, learner):
     session.add_npc(npc("a"))
     session.add_npc(npc("b"))
     a, b = session.converse(learner.id, "a"), session.converse(learner.id, "b")
-    async for _ in a.send_text("hi"):
-        pass
+    await turn(a, "hi")
     assert len(a.history) == 2 and b.history == []
     assert len(session.converse(learner.id, "a").history) == 2
 

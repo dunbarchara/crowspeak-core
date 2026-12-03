@@ -6,7 +6,7 @@ from .conversation import Conversation
 from .conversation_types import Message, Role
 from .corrections import CATEGORIES, SEVERITIES, CorrectionItem, Corrections
 from .engine import Engine
-from .errors import ConstraintError, UnsupportedSchemaVersion
+from .errors import ConstraintError, QueueFull, UnsupportedSchemaVersion
 from .events import (
     AnalyzerError,
     ConversationEvent,
@@ -14,12 +14,19 @@ from .events import (
     EngineError,
     Event,
     ExpressionChange,
+    LearnerMessage,
+    ParticipantJoined,
+    ParticipantLeft,
     SessionStarted,
     TranscriptDelta,
     TurnCompleted,
+    TurnFinished,
+    TurnSkipped,
+    TurnStarted,
 )
 from .expression import EXPRESSIONS
 from .features import Features
+from .feed import Feed
 from .generators import GenerationError, Generator, GeneratorContext
 from .learner_store import InMemoryLearnerStore, LearnerStore
 from .llm.base import JSONProvider, LLMProvider
@@ -33,6 +40,14 @@ from .relationships import InMemoryRelationshipStore, Relationship, Relationship
 from .session import Learner, Session
 
 __all__ = [
+    "Feed",
+    "QueueFull",
+    "LearnerMessage",
+    "ParticipantJoined",
+    "ParticipantLeft",
+    "TurnFinished",
+    "TurnSkipped",
+    "TurnStarted",
     "__version__",
     "AnalysisError",
     "Analyzer",

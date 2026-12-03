@@ -1,5 +1,5 @@
 import pytest
-from conftest import FakeLLM, new_session, talk
+from conftest import FakeLLM, new_session, talk, turn
 
 from crowspeak_engine import (
     Features,
@@ -31,7 +31,7 @@ def timed(llm, learner, clock):
 
 
 async def say(conv, text="hi"):
-    return [e async for e in conv.send_text(text)]
+    return await turn(conv, text)
 
 
 async def test_messages_record_author_audience_conversation_and_time(timed, learner, clock):

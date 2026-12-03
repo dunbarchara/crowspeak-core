@@ -13,10 +13,12 @@ from crowspeak_cli import render
 from crowspeak_cli.store import DEFAULT_PROFILE_PATH, JsonFileLearnerStore, ProfileFileError
 from crowspeak_engine import (
     AnalyzerError,
+    Conversation,
     CorrectionsReady,
     Engine,
     EngineError,
     Features,
+    Feed,
     InteractionPrefs,
     LanguageProfile,
     Learner,
@@ -26,6 +28,7 @@ from crowspeak_engine import (
     Target,
     TranscriptDelta,
     TurnCompleted,
+    TurnFinished,
 )
 from crowspeak_engine.llm import JOB_CORRECTIONS, JOB_NPC, Providers, providers_from_env
 
@@ -195,6 +198,7 @@ async def _chat(
     session.join(learner)
     partner = session.add_npc(Npc.default(native_language=learner.target.language, persona=persona))
     conversation = session.converse(learner.id, partner.id)
+    feed = session.subscribe(learner.id)
     name = conversation.npc.name.lower()
 
     print("\nCrowSpeak chat. Type 'exit' or Ctrl+C to quit.")
@@ -226,33 +230,40 @@ async def _chat(
             print(_review(conversation.history, arg.strip(), color, more), "\n")
             continue
 
-        line_open = False  # True while the NPC's reply is mid-line
-        async for event in conversation.send_text(user_input):
-            if isinstance(event, TranscriptDelta):
-                if not line_open:
-                    print(f"{name}> ", end="")
-                    line_open = True
-                print(event.text, end="", flush=True)
-            elif isinstance(event, TurnCompleted):
-                print()  # end the reply; corrections, if any, follow
-                line_open = False
-            elif isinstance(event, CorrectionsReady):
-                # Quiet by default: one line, with the message number to pass to /review.
-                learner_ids = [m.id for m in conversation.history if m.role == "user"]
-                number = (
-                    learner_ids.index(event.message_id) + 1
-                    if event.message_id in learner_ids
-                    else None
-                )
-                print(render.format_summary(event.corrections, number, color))
-            elif isinstance(event, AnalyzerError):
-                print(render.format_analyzer_error(event, color))
-            elif isinstance(event, EngineError):
-                if line_open:
-                    print()
-                print(f"error: {event.message}")
-                line_open = False
+        await conversation.send_text(learner.id, user_input)
+        await _print_turn(feed, conversation, name, color)
         print()
+
+
+async def _print_turn(feed: Feed, conversation: Conversation, name: str, color: bool) -> None:
+    """Print the feed until the submitted message's turn is finished. The prompt waits for
+    each turn, so only one is ever in progress."""
+    line_open = False  # True while the NPC's reply is mid-line
+    async for event in feed:
+        if isinstance(event, TurnFinished):
+            return
+        if isinstance(event, TranscriptDelta):
+            if not line_open:
+                print(f"{name}> ", end="")
+                line_open = True
+            print(event.text, end="", flush=True)
+        elif isinstance(event, TurnCompleted):
+            print()  # end the reply; corrections, if any, follow
+            line_open = False
+        elif isinstance(event, CorrectionsReady):
+            # Quiet by default: one line, with the message number to pass to /review.
+            learner_ids = [m.id for m in conversation.history if m.role == "user"]
+            number = (
+                learner_ids.index(event.message_id) + 1 if event.message_id in learner_ids else None
+            )
+            print(render.format_summary(event.corrections, number, color))
+        elif isinstance(event, AnalyzerError):
+            print(render.format_analyzer_error(event, color))
+        elif isinstance(event, EngineError):
+            if line_open:
+                print()
+            print(f"error: {event.message}")
+            line_open = False
 
 
 def main() -> None:

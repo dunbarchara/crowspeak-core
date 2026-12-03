@@ -3,7 +3,17 @@ import json
 
 import pytest
 
-from crowspeak_engine import Engine, LanguageProfile, Learner, Npc, Proficiency, Target
+from crowspeak_engine import (
+    Engine,
+    LanguageProfile,
+    Learner,
+    LearnerMessage,
+    Npc,
+    Proficiency,
+    Target,
+    TurnFinished,
+    TurnStarted,
+)
 
 
 class FakeLLM:
@@ -112,3 +122,46 @@ SPANISH_TEXT = "Ayer yo fui al mercado y compré unos manzana."
 @pytest.fixture
 def es_learner():
     return Learner(LanguageProfile(native="en", target=Target("es-MX", Proficiency.A2)))
+
+
+class GatedLLM:
+    """Streams `chunks`, then waits on `gate` before `rest` (and the end of the reply)."""
+
+    def __init__(self, chunks=("Hel", "lo"), rest=(" world",)):
+        self.chunks, self.rest = list(chunks), list(rest)
+        self.gate = asyncio.Event()
+        self.calls: list[list[dict]] = []
+
+    async def stream(self, messages):
+        self.calls.append(messages)
+        for c in self.chunks:
+            yield c
+        await self.gate.wait()
+        for c in self.rest:
+            yield c
+
+
+async def settle():
+    """Let every ready task run until it blocks."""
+    for _ in range(20):
+        await asyncio.sleep(0)
+
+
+# Bookkeeping events that most tests of a turn's content don't care about.
+FRAMING = (LearnerMessage, TurnStarted, TurnFinished)
+
+
+async def turn(conv, text):
+    """Send `text` and return what the learner's feed got for that turn, without the
+    framing events."""
+    feed = conv.session.subscribe(conv.learner_id)
+    try:
+        message_id = await conv.send_text(conv.learner_id, text)
+        events = []
+        async for event in feed:
+            if isinstance(event, TurnFinished) and event.message_id == message_id:
+                return [e for e in events if not isinstance(e, FRAMING)]
+            events.append(event)
+        raise AssertionError("the feed ended before the turn finished")
+    finally:
+        feed.close()

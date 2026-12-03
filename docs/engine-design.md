@@ -105,23 +105,32 @@ Calibration (`proficiency_adapters.get_adapter`, unchanged) is applied depending
 ## 7. Events and the turn loop
 
 ```python
-async for event in conversation.send_text("こんにちは"):
+feed = session.subscribe(learner_id)                  # the only way events arrive
+await conversation.send_text(learner_id, "こんにちは")  # submits only; returns the message id
+async for event in feed:
     ...
 ```
 
+Each conversation runs one turn at a time in a task it owns. A message sent during a reply is published at once, waits for the reply and its corrections (15 s timeout), and is answered as a response to the whole reply; at most 5 wait (`QueueFull`). A failed reply does not stall the queue. Problems known at submit time raise from `send_text`; later ones arrive on the feed. A feed carries only its learner's conversations and replays nothing. `session.wait_idle()` waits for all turns; `session.close()` cancels them and ends the feeds.
+
 | Event | Meaning |
 |---|---|
+| `ParticipantJoined`, `ParticipantLeft` | `speaker_id` entered or was removed from a conversation. |
+| `LearnerMessage(message)` | A learner message was accepted, possibly still waiting. |
+| `TurnStarted(message_id)` | The NPC began replying to that message. |
+| `TurnSkipped(message_id)` | A waiting message was dropped because its author left. |
+| `TurnFinished(message_id)` | Nothing more follows for that message. |
 | `TranscriptDelta(text, role, final)` | A streamed piece of the reply. One extra event with `final=True` closes the stream. |
 | `ExpressionChange(label)` | Only with the `expression` feature on. How the NPC is delivering what follows. Always precedes the turn's first text (`neutral` if the model emitted no tag); may recur mid-reply. |
 | `TurnCompleted(message)` | The full assistant message, after it has been added to history. |
 | `CorrectionsReady(message_id, corrections)` | Only with the `corrections` feature on (designed, task 4b). Feedback on the learner's message `message_id`, after `TurnCompleted`. |
 | `AnalyzerError(analyzer, message_id, message)` | An analyzer failed. Non-fatal: the conversation is unaffected. Distinct from `EngineError` so wrappers can tell them apart. |
-| `EngineError(message, recoverable)` | The provider failed. The pending user message was rolled back, so the conversation stays usable. |
-| `SessionStarted(learner_id)` | Built by `session.start_event()`. It is not yielded by a turn, so a gateway can send it when a client connects. |
+| `EngineError(message, recoverable, message_id)` | The provider failed. That learner message was rolled back, so the conversation stays usable. |
+| `SessionStarted` | Built by `session.start_event()`. It is not published to feeds, so a gateway can send it when a client connects. |
 
-Conversation events carry `session_id`, `conversation_id` and `speaker_id` (the NPC id, or the learner's id; `Session.converse` refuses an NPC whose id equals the learner's), so one client can multiplex many conversations in a single session. That is the concrete payoff of the Session/Conversation split.
+Conversation events carry `session_id`, `conversation_id` and `speaker_id` (the NPC id, or the learner's id; learner and NPC ids share one namespace), so one client can multiplex many conversations in a single session. That is the concrete payoff of the Session/Conversation split.
 
-If a consumer stops consuming `send_text` mid-stream (task cancelled, client disconnects), `finally` cleanup keeps history coherent: the partial reply is kept as a `Message(..., interrupted=True)` if any chunks arrived, or the pending user message is rolled back if none did. No event is yielded for this — the disconnected consumer isn't listening — it only matters to a later reader of `history` (e.g. resuming a session, or the future gateway).
+Walking away (`remove_participant`) or leaving does not cancel a reply: it finishes and is saved to history, and waiting messages that can no longer be answered are dropped. Only `session.close()` cuts a reply short; the partial text is kept as a `Message(..., interrupted=True)`, or the learner message is rolled back if nothing had arrived.
 
 **NPC output and expression tags (opt-in feature).** With `Features(expression=True)` the NPC replies in plain streamed text with inline tags from a closed vocabulary (`EXPRESSIONS`: neutral, happy, sad, angry, surprised, thinking), e.g. `[happy] ¡Hola! [thinking] ¿Y tú?`. `ExpressionTagParser` (`expression.py`) strips them incrementally (a tag may split across deltas) and the conversation turns them into `ExpressionChange` events, so clients and TTS adapters only ever see clean text. With the feature off (the default) the prompt has no tag instruction, no `ExpressionChange` is emitted, stray tags are still stripped, and the model is sent clean history. Unknown word-like tags are dropped and logged; other bracketed text is kept. `Message.content` is the clean text and `Message.raw` the tagged text, which is what is sent back to the LLM so it keeps following the format. This applies to the NPC's reply only: other LLM calls (corrections, teaching) use structured JSON. Alternatives not chosen, kept as pivot options: JSON schema with the expression before the text; function calling such as `set_expression(label)`; post-hoc metadata events; native TTS cue passthrough (a variant done in the TTS adapter); neutral voice with animation-only emotion. See the Macro task "Add structured NPC output".
 
@@ -130,7 +139,7 @@ If a consumer stops consuming `send_text` mid-stream (task cancelled, client dis
 **Corrections analyzer (designed, task 4b; not yet implemented).** The NPC never critiques, so feedback on the learner's own input comes from a separate analyzer LLM call that returns structured JSON. Decisions:
 
 - **Scope.** Learner turns only; the NPC is not corrected. It runs only when `Features.corrections` is on (default off) and the resolved input language is the learner's target language. Analyzer input is `(speaker, text)`, where the speaker is the learner or an NPC, so a future "spot the NPC's mistakes" analyzer is not blocked.
-- **Parallel, off the critical path.** The call starts when the learner's message is added and runs alongside the reply. After `TurnCompleted`, the turn stream yields `CorrectionsReady` or `AnalyzerError` and then ends. If the consumer disconnects, the analysis still finishes and is attached to history; it is cancelled if the turn is rolled back after a speaker error.
+- **Parallel, off the critical path.** The call starts when the learner's message is added and runs alongside the reply. After `TurnCompleted`, the turn publishes `CorrectionsReady` or `AnalyzerError` and then ends. If the consumer disconnects, the analysis still finishes and is attached to history; it is cancelled if the turn is rolled back after a speaker error.
 - **Input.** The learner message plus the last 2-4 turns of history, each marked NPC or LEARNER, the target and native language (region codes such as `es-MX`) and the CEFR level. No persona. It analyzes the clean `Message.content`, and for voice that will be the transcript.
 - **Output.** `Corrections(language, original, corrected, is_correct, items, praise?, more)`. Each item has `original` (a quoted substring), `suggestion`, `span`, `category`, `severity`, `explanation`, `explanation_language` and an optional `confidence`. Categories are a closed set (grammar, vocabulary, spelling, naturalness, punctuation, accents); severity is `error` or `suggestion`. The model returns the quoted substring and the engine computes `span`, because models count offsets badly. Explanations default to the learner's native language.
 - **Shown vs. folded.** The model is asked to list *every* mistake, including missing accents and punctuation; it does not limit or prioritise. The engine decides what a learner sees first. `items` holds the main points: errors first, then by category (grammar before accents), capped per level (`MAX_ITEMS`). `more` holds everything else: the categories folded at that level (`FOLDED_CATEGORIES`: `accents` and `punctuation` at A1-A2, nothing from B1) plus anything over the cap. Nothing is dropped, so every edit in `corrected` has an item in `items` or `more`. `is_correct` is true only when both are empty. Clients show a one-line hint for `more` and reveal it on demand (the CLI's `/review-more`). `corrected` is always the complete, correct text: a learner should never be shown a "fixed" version that still contains mistakes.
@@ -381,7 +390,7 @@ Open until the spike is done: `Session` stops owning language defaults and a sin
 
 ### API sketch (proposed, spike step 1)
 
-Status: **draft**, revised 2026-12-02. Stages 1 and 2 are built: learner ids, `join`/`leave`/`add_npc`/`remove_npc`, learner defaults, and (stage 2) message author/audience/timestamp, in-memory `Relationship`s, `remove_participant`, and resume within the window (`start_session(resume_window=3600, clock=time.time)`). The learner feed, turn queue and groups are still design. Behavior marked decided below is settled; exact names and signatures are still proposals. This is the shape of the calls only. The event vocabulary, the exact concurrency behavior and the migration plan are the spike's next steps. The sketch applies the frontend-agnostic test: the engine knows participants and relationships, never positions or distance. A wrapper that detects proximity just calls `converse(learner_id, npc_id)`.
+Status: **draft**, revised 2026-12-02. Stages 1 to 3 are built (stage 3: the learner feed and turn queue): learner ids, `join`/`leave`/`add_npc`/`remove_npc`, learner defaults, and (stage 2) message author/audience/timestamp, in-memory `Relationship`s, `remove_participant`, and resume within the window (`start_session(resume_window=3600, clock=time.time)`). Groups and reply selection are still design. Behavior marked decided below is settled; exact names and signatures are still proposals. This is the shape of the calls only. The event vocabulary, the exact concurrency behavior and the migration plan are the spike's next steps. The sketch applies the frontend-agnostic test: the engine knows participants and relationships, never positions or distance. A wrapper that detects proximity just calls `converse(learner_id, npc_id)`.
 
 #### Today, for contrast
 
@@ -427,7 +436,7 @@ There is no interruption mechanic, for text or voice. A message sent while a rep
 
 This is an accepted limitation. Revisit it only if usage shows interruptions are common; measuring how often they happen is a possible later step. One option for then is to keep the full reply, record a cutoff reported by the client, and show the model only the text up to it. For voice, that depends on the client knowing how much audio played, with precision limited by what the speech provider reports.
 
-Still to detail: whether the wait ends before corrections are produced (proposed: yes), whether the number of held messages is bounded, and how errors and cancellation affect them.
+Decided and built: the wait includes corrections (15 s timeout), and at most 5 messages wait.
 
 #### Decided 2026-12-02: conversations, history and replies
 
