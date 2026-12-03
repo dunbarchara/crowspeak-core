@@ -381,7 +381,7 @@ Open until the spike is done: `Session` stops owning language defaults and a sin
 
 ### API sketch (proposed, spike step 1)
 
-Status: **draft**, revised 2026-12-02. Stage 1 (learner ids, `join`/`leave`/`add_npc`/`remove_npc`, learner defaults, no session-wide prefs) is built; the rest below is still design. Behavior marked decided below is settled; exact names and signatures are still proposals. This is the shape of the calls only. The event vocabulary, the exact concurrency behavior and the migration plan are the spike's next steps. The sketch applies the frontend-agnostic test: the engine knows participants and relationships, never positions or distance. A wrapper that detects proximity just calls `converse(learner_id, npc_id)`.
+Status: **draft**, revised 2026-12-02. Stages 1 and 2 are built: learner ids, `join`/`leave`/`add_npc`/`remove_npc`, learner defaults, and (stage 2) message author/audience/timestamp, in-memory `Relationship`s, `remove_participant`, and resume within the window (`start_session(resume_window=3600, clock=time.time)`). The learner feed, turn queue and groups are still design. Behavior marked decided below is settled; exact names and signatures are still proposals. This is the shape of the calls only. The event vocabulary, the exact concurrency behavior and the migration plan are the spike's next steps. The sketch applies the frontend-agnostic test: the engine knows participants and relationships, never positions or distance. A wrapper that detects proximity just calls `converse(learner_id, npc_id)`.
 
 #### Today, for contrast
 

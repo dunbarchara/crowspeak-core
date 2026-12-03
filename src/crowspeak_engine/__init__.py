@@ -29,6 +29,7 @@ from .npc import Npc
 from .prefs import InteractionPrefs
 from .proficiency import Proficiency
 from .profile import LanguageProfile, Target
+from .relationships import InMemoryRelationshipStore, Relationship, RelationshipStore
 from .session import Learner, Session
 
 __all__ = [
@@ -62,6 +63,7 @@ __all__ = [
     "Generator",
     "GeneratorContext",
     "InMemoryLearnerStore",
+    "InMemoryRelationshipStore",
     "InteractionPrefs",
     "LLMProvider",
     "LanguageProfile",
@@ -70,6 +72,8 @@ __all__ = [
     "Message",
     "Npc",
     "Proficiency",
+    "Relationship",
+    "RelationshipStore",
     "Role",
     "Session",
     "SessionStarted",

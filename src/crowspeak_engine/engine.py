@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import time
+from collections.abc import Callable
 from typing import Any, TypeVar
 
 from .generators import GenerationError, Generator, GeneratorContext, validate
 from .llm.base import LLMProvider
 from .llm.providers import JOB_CORRECTIONS, Providers
-from .session import Learner, Session
+from .relationships import RelationshipStore
+from .session import DEFAULT_RESUME_WINDOW, Learner, Session
 
 T = TypeVar("T")
 
@@ -39,9 +42,19 @@ class Engine:
     def providers(self) -> Providers:
         return self._providers
 
-    def start_session(self) -> Session:
-        """A new, empty session: add learners with `join` and NPCs with `add_npc`."""
-        return Session(self._providers)
+    def start_session(
+        self,
+        *,
+        relationships: RelationshipStore | None = None,
+        resume_window: float = DEFAULT_RESUME_WINDOW,
+        clock: Callable[[], float] = time.time,
+    ) -> Session:
+        """A new, empty session: add learners with `join` and NPCs with `add_npc`.
+        `resume_window` is how many seconds after its last message a one-on-one can be
+        resumed; `clock` (Unix epoch seconds, default `time.time`) is injectable for tests."""
+        return Session(
+            self._providers, relationships=relationships, resume_window=resume_window, clock=clock
+        )
 
     async def generate(self, generator: Generator[T], learner: Learner, **params: Any) -> T:
         """Run a structured job that isn't part of a conversation. The generator's `job`

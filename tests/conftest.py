@@ -30,10 +30,11 @@ def learner():
     return Learner(LanguageProfile(native="en", target=Target("ja", Proficiency.A2)))
 
 
-def new_session(llm, learner, *, default_npc=True, **engine_kw):
+def new_session(llm, learner, *, default_npc=True, analyzer_llm=None, providers=None, **session_kw):
     """A session with `learner` joined and, by default, the generic partner `default` added
     (it natively speaks the learner's target language)."""
-    session = Engine(llm, **engine_kw).start_session()
+    engine = Engine(llm, analyzer_llm=analyzer_llm, providers=providers)
+    session = engine.start_session(**session_kw)
     session.join(learner)
     if default_npc:
         session.add_npc(Npc.default(native_language=learner.target.language))
