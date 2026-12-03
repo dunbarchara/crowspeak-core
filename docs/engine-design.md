@@ -55,7 +55,7 @@ Use these terms consistently in code, docs and tasks.
 The original design had a `Conversation` owning a `Session`. That fits a single chat, but not the sandbox we are building toward. There, the user loads in once with their language config and then walks up to many NPCs, each with their own persona, level and history, while the learner's config stays the same throughout. So:
 
 - **Session** holds what is true for the whole play-through: the learner and default preferences.
-- **Conversation** holds what is true for one learner-NPC pairing: the NPC and the history. `session.converse(npc)` is get-or-create by `npc.id`, so walking away and coming back resumes the same conversation.
+- **Conversation** holds what is true for one learner-NPC pairing: the NPC and the history. `session.converse(learner_id, npc_id)` is get-or-create for that pair, so walking away and coming back resumes the same conversation.
 
 The old `session.py` mixed both lifetimes, since it held both the user's config and one chat's history. That was the flaw this split fixes.
 
@@ -74,7 +74,7 @@ This is what makes scenarios like "a non-native, beginner NPC the learner has to
 
 `InteractionPrefs(learner_input_language, npc_response_language)` are free-form language codes. **Any combination is valid**: English in and Japanese out, Japanese in and English out, the same language both ways, or a third language. Learners switch modes for real reasons: practicing listening means responses in the target language, while practicing speaking may mean responses in the native language, to confirm they were understood.
 
-Resolution runs most specific first: **conversation, then session, then natural default**. Preferences are mutable mid-session (`Session.set_prefs`, `Conversation.set_prefs`).
+Resolution runs most specific first: **conversation, then learner, then natural default**. Preferences are mutable mid-session (`Session.set_learner_defaults`, `Conversation.set_prefs`).
 
 Natural defaults:
 - Input: the learner's native language (their target if the NPC doesn't understand the native one).
@@ -86,14 +86,14 @@ The engine does **not** check preferences against the parties' languages by defa
 
 An `Npc` may set `understands` and/or `speaks` (a `frozenset` of language codes). `None`, the default, means unrestricted. When set, they apply in two places:
 
-- **Config time:** creating a conversation or calling `set_prefs` raises `ConstraintError` if the resolved input or response language is outside the set. A client can surface that error in its UI. `Session.set_prefs` is atomic: if any existing conversation can't accommodate the new defaults, nothing changes.
+- **Config time:** creating a conversation or calling `set_prefs` raises `ConstraintError` if the resolved input or response language is outside the set. A client can surface that error in its UI. `Session.set_learner_defaults` is atomic: if any of the learner's existing conversations can't accommodate the new defaults, nothing changes.
 - **Prompt time:** the NPC is told what it can't understand or speak, so it responds in character.
 
 The natural defaults respect constraints. An NPC that only understands Japanese works out of the box, and the learner is simply expected to speak Japanese. Only an explicit preference that contradicts the constraint raises. This gives the "no English at all" NPC as a normal feature without making it a rule of the system.
 
 ## 6. Personas as a first-class feature
 
-`Npc` carries `id`, `name`, `persona` (free text), `language`, and the optional constraints. Specifying personas is meant to be a core capability of the engine, but the barrier to entry stays minimal: `session.converse()` with no NPC gives a generic partner (`Npc.default`) who natively speaks the learner's target language. Two lines gets you talking.
+`Npc` carries `id`, `name`, `persona` (free text), `language`, and the optional constraints. Specifying personas is meant to be a core capability of the engine, but the barrier to entry stays minimal: `Npc.default(native_language)` is a generic partner who natively speaks the learner's target language; add it with `session.add_npc` to get talking. `supports_expression` says whether the NPC can show expressions (off unless set).
 
 The prompt is composed in `prompts.py`. **The persona says who the NPC is; the language profiles say how they speak.** A persona is the first line of the prompt, and the language rules follow it, so a persona can't remove the language calibration. A conduct rule follows too: converse naturally, never teach or correct unless asked directly, and reply in plain text (no markdown). The NPC is never cast as a teacher, because feedback on the learner's language comes from analyzers (section 7), not from the character.
 
@@ -125,7 +125,7 @@ If a consumer stops consuming `send_text` mid-stream (task cancelled, client dis
 
 **NPC output and expression tags (opt-in feature).** With `Features(expression=True)` the NPC replies in plain streamed text with inline tags from a closed vocabulary (`EXPRESSIONS`: neutral, happy, sad, angry, surprised, thinking), e.g. `[happy] ¡Hola! [thinking] ¿Y tú?`. `ExpressionTagParser` (`expression.py`) strips them incrementally (a tag may split across deltas) and the conversation turns them into `ExpressionChange` events, so clients and TTS adapters only ever see clean text. With the feature off (the default) the prompt has no tag instruction, no `ExpressionChange` is emitted, stray tags are still stripped, and the model is sent clean history. Unknown word-like tags are dropped and logged; other bracketed text is kept. `Message.content` is the clean text and `Message.raw` the tagged text, which is what is sent back to the LLM so it keeps following the format. This applies to the NPC's reply only: other LLM calls (corrections, teaching) use structured JSON. Alternatives not chosen, kept as pivot options: JSON schema with the expression before the text; function calling such as `set_expression(label)`; post-hoc metadata events; native TTS cue passthrough (a variant done in the TTS adapter); neutral voice with animation-only emotion. See the Macro task "Add structured NPC output".
 
-**Features.** `Features` (`features.py`) holds opt-in capabilities and layers like `InteractionPrefs`: a session default (`start_session(..., features=)`, `set_features`) and a per-conversation override (`converse(..., features=)`, `Conversation.set_features`); `None` falls through, and the unset default is off. Flags are read at the start of each turn, so a change applies from the next turn. This is done in the engine (not by clients ignoring events) so a disabled feature costs no prompt tokens and no events. Voice will join as another field, but also needs STT/TTS adapters registered on the `Engine`; enabling it without one should fail fast. See the Macro task "Add engine feature toggles model".
+**Features.** `Features` (`features.py`) holds opt-in capabilities and layers like `InteractionPrefs`: a learner default (`Learner.features`, changed with `set_learner_defaults`) and a per-conversation override (`converse(..., features=)`, `Conversation.set_features`); `None` falls through. The unset default is off, except that `expression` defaults on when the NPC `supports_expression`. Flags are read at the start of each turn, so a change applies from the next turn. This is done in the engine (not by clients ignoring events) so a disabled feature costs no prompt tokens and no events. Voice will join as another field, but also needs STT/TTS adapters registered on the `Engine`; enabling it without one should fail fast. See the Macro task "Add engine feature toggles model".
 
 **Corrections analyzer (designed, task 4b; not yet implemented).** The NPC never critiques, so feedback on the learner's own input comes from a separate analyzer LLM call that returns structured JSON. Decisions:
 
@@ -226,11 +226,10 @@ tasks = await engine.generate(DailyTasks(count=5), learner)
 **Defaults live on the profile.** The persisted `InteractionPrefs` and `Features` defaults are per learner, so they belong on `Learner`; a user who changes them in a settings screen expects them kept. `Session` and `Conversation` hold overrides on top, extending the layering in section 4. Most specific wins:
 
 1. conversation override
-2. session override
-3. the learner's persisted defaults
-4. engine natural defaults
+2. the learner's persisted defaults
+3. engine natural defaults
 
-`Session.set_prefs` / `set_features` remain session-scoped overrides. Making one persistent is a wrapper decision: it writes the new value onto the learner and saves it. The engine does not guess whether a mid-session change was meant to stick.
+`Session.set_learner_defaults` changes the learner's copy held by the session. Making a change persistent is a wrapper decision: it saves the learner. (There are no session-wide defaults any more.) The engine does not guess whether a mid-session change was meant to stick.
 
 **Prompt budget.** The profile is never sent to the model wholesale. Each consumer takes a small, bounded selection (for example a few wanted words not yet used, preferring those near the learner's level), so token use stays flat as lists grow. A disabled feature costs no prompt tokens. The policy itself is designed in the learner-supplied vocabulary task.
 
@@ -249,7 +248,7 @@ tasks = await engine.generate(DailyTasks(count=5), learner)
 
 ```
 src/crowspeak_engine/
-  engine.py       Engine(llm | providers=).start_session(learner, prefs=None)
+  engine.py       Engine(llm | providers=).start_session()
   session.py      Session, Learner
   conversation.py Conversation: history, turn loop, rollback
   npc.py          Npc, Npc.default
@@ -382,7 +381,7 @@ Open until the spike is done: `Session` stops owning language defaults and a sin
 
 ### API sketch (proposed, spike step 1)
 
-Status: **draft**, revised 2026-11-28. Behavior marked decided below is settled; exact names and signatures are still proposals. This is the shape of the calls only. The event vocabulary, the exact concurrency behavior and the migration plan are the spike's next steps. The sketch applies the frontend-agnostic test: the engine knows participants and relationships, never positions or distance. A wrapper that detects proximity just calls `converse(learner_id, npc_id)`.
+Status: **draft**, revised 2026-12-02. Stage 1 (learner ids, `join`/`leave`/`add_npc`/`remove_npc`, learner defaults, no session-wide prefs) is built; the rest below is still design. Behavior marked decided below is settled; exact names and signatures are still proposals. This is the shape of the calls only. The event vocabulary, the exact concurrency behavior and the migration plan are the spike's next steps. The sketch applies the frontend-agnostic test: the engine knows participants and relationships, never positions or distance. A wrapper that detects proximity just calls `converse(learner_id, npc_id)`.
 
 #### Today, for contrast
 
@@ -415,9 +414,9 @@ rel.prefs, rel.features, rel.notes, rel.state     # per-NPC choices and wrapper-
 Decisions this sketch makes:
 
 1. **The learner id is always required (decided 2026-11-28).** There is no single-learner shortcut: `engine.start_session()` takes no learner, and `session.learner` is removed. The existing call sites and tests are rewritten. The API is designed for one or many learners and one or many NPCs.
-2. **Session-wide prefs and features go away.** `Session.set_prefs` and `set_features` are removed, as are the `prefs`/`features` arguments to `start_session`. Their replacements are a learner's own defaults (changed with `dataclasses.replace` and re-joining, or a small `session.update_learner(learner)`) and the per-NPC overrides on the relationship. Resolution becomes relationship, then learner, then natural default, always bounded by the NPC's constraints.
+2. **Session-wide prefs and features go away.** `Session.set_prefs` and `set_features` are removed, as are the `prefs`/`features` arguments to `start_session`. Their replacements are a learner's own defaults (changed with `session.set_learner_defaults`) and the per-NPC overrides on the relationship. Resolution becomes relationship, then learner, then natural default, always bounded by the NPC's constraints.
 3. **Features split by who owns them.** `expression` is an NPC capability: on when the NPC supports it, unless the learner turns it off for that relationship. `corrections` is a learner opt-in, with a per-relationship override. `resolve_features` takes `(relationship, learner, npc)` instead of `(conversation, session, learner)`.
-4. **Conversations have participant lists (decided 2026-11-28).** One-on-one is a group of two. Each message records its audience, as described under Conversations and continuity. `converse()` returns the same active conversation for the same pair until it is closed. Its behavior once that conversation has grown into a group is open.
+4. **Conversations have participant lists (decided 2026-11-28).** One-on-one is a group of two. Each message records its audience, as described under Conversations and continuity. `converse()` for a pair follows the resume rules decided 2026-12-02 below.
 5. **One feed per learner (decided 2026-11-28).** The feed is the only way events arrive, so nothing is delivered twice. It carries the learner's own turns and every conversation they are part of, never other people's private ones. Each conversation event carries a `conversation_id`, so a client can sort parallel threads. `send_text` only submits; it no longer streams events back. Corrections go only to the author of the message. The CLI, TUI and tests are reworked to read the feed.
 6. **Participant lifecycle events.** `join`, `leave`, `add_npc` and `remove_npc` each emit a session-level event (`ParticipantJoined`, `ParticipantLeft`, `NpcAdded`, `NpcRemoved`) to the subscribers. `SessionStarted` stays and loses its single `learner_id`. Leaving removes that learner from their active conversations, closes any left with no learner, and flushes their relationships to the store.
 7. **Limits.** `start_session(max_learners=None, max_npcs=None)`; joining past a limit raises `SessionFull`. Unset means unlimited, which is today's behavior.
@@ -430,11 +429,17 @@ This is an accepted limitation. Revisit it only if usage shows interruptions are
 
 Still to detail: whether the wait ends before corrections are produced (proposed: yes), whether the number of held messages is bounded, and how errors and cancellation affect them.
 
+#### Decided 2026-12-02: conversations, history and replies
+
+- **Active conversations only.** Conversations here are in person. Texting threads are not built; when they are, they are private, with participants fixed at creation, and never mixed with active ones.
+- **`converse(learner_id, npc_id)`** is for exactly that pair: return their active conversation, else resume their latest one-on-one within the resume window (same id), else start a new one. The exit hook is `conversation.remove_participant(learner_id)`; `session.leave` exits all of a learner's conversations. The resume window defaults to 1 hour, is configurable, and is measured from the last message (with an injectable clock for tests). A learner who leaves during a reply still gets the full reply saved to history; their waiting messages are dropped.
+- **Messages carry author, audience and timestamp.** A relationship's history receives every message whose audience includes both its learner and its NPC; a learner sees only messages whose audience includes them. History starts when a participant joins.
+- **NPC context** is the current conversation, limited to what that NPC witnessed (not filtered by audience otherwise). A new conversation after the window starts with no history, in the transcript or in model context. Relationship memory (summaries, retrieval) is a later mechanic; build the context in one function so it is easy to change.
+- **Groups.** Joining is always explicit; `converse` never adds anyone. NPC-only set-piece conversations can exist and persist after the learner leaves. NPCs reply only to learner messages, never to each other. Not planned now: NPCs joining dynamically, NPC-to-NPC generation, multi-learner polish.
+- **Replies.** One learner plus one NPC: the NPC replies, no decision call. Any larger conversation: a decision model always chooses one NPC or none (a name in the message is evidence, not a rule), behind a `SpeakerSelector` interface with a deterministic stand-in and a test fake first.
+- **Waiting messages.** One turn at a time per conversation; the next waits for the reply and its corrections (a corrections failure or timeout emits an error and the queue continues). Waiting messages show in feeds immediately and enter model history after the reply. At most 5 wait per conversation. A failed reply does not clear the queue.
+- **Settings resolution (interim):** conversation override, then learner, then natural default. `expression` is an NPC capability (on when supported unless the learner turns it off); `corrections` is a learner opt-in.
+
 #### What stays out of the sketch
 
 Participant lists and per-message audiences are now part of the model, but building full group encounters (scenario E) is not yet scheduled: reply selection with several NPCs, speaker labels in prompts and per-learner translations are not designed. Translation jobs, usage events and `SessionStore` are covered by the Spend visibility epic and the next spike steps.
-
-#### Open questions
-
-- What does `converse(learner_id, npc_id)` return when that pair's active conversation has become a group, or when more than one conversation contains them?
-- Which NPC replies when a message in a group names no addressee?

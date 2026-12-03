@@ -1,14 +1,14 @@
 import asyncio
+import dataclasses
 import json
 
 import pytest
-from conftest import GOOD_ANALYSIS, SPANISH_TEXT, FakeAnalyzerLLM, FakeLLM
+from conftest import GOOD_ANALYSIS, SPANISH_TEXT, FakeAnalyzerLLM, FakeLLM, new_session, talk
 
 from crowspeak_engine import (
     AnalyzerError,
     Corrections,
     CorrectionsReady,
-    Engine,
     EngineError,
     Features,
     InteractionPrefs,
@@ -23,12 +23,17 @@ from crowspeak_engine.proficiency_adapters import get_adapter
 ES_PREFS = InteractionPrefs(learner_input_language="es-MX", npc_response_language="es-MX")
 
 
+def with_defaults(learner, prefs=None, features=None):
+    return dataclasses.replace(learner, prefs=prefs, features=features)
+
+
 def make(es_learner, npc_llm=None, analyzer=None, features=Features(corrections=True)):
     npc_llm = npc_llm or FakeLLM(chunks=("¡Hola!",))
     analyzer = analyzer or FakeAnalyzerLLM()
-    engine = Engine(npc_llm, analyzer_llm=analyzer)
-    session = engine.start_session(es_learner, ES_PREFS, features)
-    return session.converse(), npc_llm, analyzer
+    session = new_session(
+        npc_llm, with_defaults(es_learner, ES_PREFS, features), analyzer_llm=analyzer
+    )
+    return talk(session), npc_llm, analyzer
 
 
 async def collect(conv, text=SPANISH_TEXT):
@@ -296,16 +301,16 @@ async def test_off_by_default_makes_no_analyzer_call(es_learner):
 
 
 async def test_skipped_when_learner_writes_in_their_native_language(es_learner):
-    engine = Engine(FakeLLM(), analyzer_llm=FakeAnalyzerLLM())
     prefs = InteractionPrefs(learner_input_language="en", npc_response_language="es-MX")
-    conv = engine.start_session(es_learner, prefs, Features(corrections=True)).converse()
+    learner = with_defaults(es_learner, prefs, Features(corrections=True))
+    conv = talk(new_session(FakeLLM(), learner, analyzer_llm=FakeAnalyzerLLM()))
 
     events = await collect(conv, "I went to the market")
 
     assert not any(isinstance(e, CorrectionsReady) for e in events)
 
 
-async def test_conversation_override_beats_session_default(es_learner):
+async def test_conversation_override_beats_learner_default(es_learner):
     conv, _, analyzer = make(es_learner)
     conv.set_features(Features(corrections=False))
 
@@ -315,8 +320,9 @@ async def test_conversation_override_beats_session_default(es_learner):
 
 
 async def test_enabling_corrections_without_a_json_provider_fails_fast(es_learner):
-    engine = Engine(providers=Providers(default=FakeLLM(), jobs={"corrections": FakeLLM()}))
-    conv = engine.start_session(es_learner, ES_PREFS, Features(corrections=True)).converse()
+    providers = Providers(default=FakeLLM(), jobs={"corrections": FakeLLM()})
+    learner = with_defaults(es_learner, ES_PREFS, Features(corrections=True))
+    conv = talk(new_session(None, learner, providers=providers))
 
     with pytest.raises(ValueError, match="complete_json") as excinfo:
         await collect(conv)
@@ -332,7 +338,7 @@ async def test_analyzer_defaults_to_the_npc_provider(es_learner):
             FakeAnalyzerLLM.__init__(self)
 
     both = Both()
-    conv = Engine(both).start_session(es_learner, ES_PREFS, Features(corrections=True)).converse()
+    conv = talk(new_session(both, with_defaults(es_learner, ES_PREFS, Features(corrections=True))))
 
     events = await collect(conv)
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import uuid
 from dataclasses import dataclass, field
 
@@ -66,59 +67,96 @@ class Learner:
 
 
 class Session:
-    def __init__(
-        self,
-        learner: Learner,
-        providers: Providers,
-        prefs: InteractionPrefs | None = None,
-        features: Features | None = None,
-    ) -> None:
+    """A dynamic container: learners and NPCs join and leave, and each learner/NPC pair
+    gets its own conversation. Learner and NPC ids share one namespace, because events
+    carry either as `speaker_id`."""
+
+    def __init__(self, providers: Providers) -> None:
         self.session_id = str(uuid.uuid4())
-        self.learner = learner
         self._providers = providers
-        self._prefs = prefs
-        self._features = features
-        self.conversations: dict[str, Conversation] = {}
-
-    @property
-    def prefs(self) -> InteractionPrefs | None:
-        return self._prefs
-
-    def set_prefs(self, prefs: InteractionPrefs | None) -> None:
-        """Change the session-wide defaults. Atomic: raises ConstraintError, changing
-        nothing, if an existing conversation's Npc can't accommodate them."""
-        for conv in self.conversations.values():
-            resolve_prefs(self.learner.language, conv.npc, conv.prefs, prefs, self.learner.prefs)
-        self._prefs = prefs
-
-    @property
-    def features(self) -> Features | None:
-        return self._features
-
-    def set_features(self, features: Features | None) -> None:
-        """Change the session-wide feature defaults. Applies from each conversation's
-        next turn (a conversation that overrides a flag keeps its own value)."""
-        self._features = features
+        self.learners: dict[str, Learner] = {}
+        self.npcs: dict[str, Npc] = {}
+        # Keyed by (learner id, npc id).
+        self.conversations: dict[tuple[str, str], Conversation] = {}
 
     def start_event(self) -> SessionStarted:
-        return SessionStarted(session_id=self.session_id, learner_id=self.learner.id)
+        return SessionStarted(session_id=self.session_id)
+
+    def _check_new_id(self, id: str, what: str) -> None:
+        if id in self.learners or id in self.npcs:
+            raise ValueError(f"{what} id {id!r} is already in use in this session")
+
+    def join(self, learner: Learner) -> Learner:
+        """Add a learner. Raises ValueError if the id is taken by a learner or an NPC."""
+        self._check_new_id(learner.id, "learner")
+        self.learners[learner.id] = learner
+        return learner
+
+    def leave(self, learner_id: str) -> None:
+        """Remove a learner and their conversations."""
+        self.learner(learner_id)
+        del self.learners[learner_id]
+        for key in [k for k in self.conversations if k[0] == learner_id]:
+            del self.conversations[key]
+
+    def add_npc(self, npc: Npc) -> Npc:
+        """Add an NPC. Raises ValueError if the id is taken by a learner or an NPC."""
+        self._check_new_id(npc.id, "npc")
+        self.npcs[npc.id] = npc
+        return npc
+
+    def remove_npc(self, npc_id: str) -> None:
+        """Remove an NPC and their conversations."""
+        self.npc(npc_id)
+        del self.npcs[npc_id]
+        for key in [k for k in self.conversations if k[1] == npc_id]:
+            del self.conversations[key]
+
+    def learner(self, learner_id: str) -> Learner:
+        try:
+            return self.learners[learner_id]
+        except KeyError:
+            raise KeyError(f"no learner {learner_id!r} in this session") from None
+
+    def npc(self, npc_id: str) -> Npc:
+        try:
+            return self.npcs[npc_id]
+        except KeyError:
+            raise KeyError(f"no npc {npc_id!r} in this session") from None
+
+    def set_learner_defaults(
+        self,
+        learner_id: str,
+        prefs: InteractionPrefs | None,
+        features: Features | None,
+    ) -> Learner:
+        """Change a learner's default prefs and features. Atomic: raises ConstraintError,
+        changing nothing, if one of their conversations' NPCs can't accommodate the prefs.
+        Features apply from each conversation's next turn."""
+        updated = dataclasses.replace(self.learner(learner_id), prefs=prefs, features=features)
+        for conv in self.conversations_of(learner_id):
+            resolve_prefs(updated.language, conv.npc, conv.prefs, prefs)
+        self.learners[learner_id] = updated
+        return updated
+
+    def conversations_of(self, learner_id: str) -> list[Conversation]:
+        return [c for (lid, _), c in self.conversations.items() if lid == learner_id]
 
     def converse(
         self,
-        npc: Npc | None = None,
+        learner_id: str,
+        npc_id: str,
         prefs: InteractionPrefs | None = None,
         features: Features | None = None,
     ) -> Conversation:
-        """Get or create the conversation with `npc` (default: a generic partner who
-        natively speaks the learner's target language)."""
-        if npc is None:
-            npc = Npc.default(native_language=self.learner.target.language)
-        if npc.id == self.learner.id:
-            # speaker_id carries either id, so they must not be the same string.
-            raise ValueError(f"npc id {npc.id!r} is the same as the learner id")
-        existing = self.conversations.get(npc.id)
+        """Get or create the conversation between a learner and an NPC (both must have
+        joined). `prefs` and `features` override the learner's defaults for a new
+        conversation; for an existing one they are ignored."""
+        learner = self.learner(learner_id)
+        npc = self.npc(npc_id)
+        existing = self.conversations.get((learner_id, npc_id))
         if existing is not None:
             return existing
-        conv = Conversation(self, npc, self._providers, prefs, features)
-        self.conversations[npc.id] = conv
+        conv = Conversation(self, learner.id, npc, self._providers, prefs, features)
+        self.conversations[(learner_id, npc_id)] = conv
         return conv

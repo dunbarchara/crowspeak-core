@@ -15,7 +15,7 @@ class Event:
 
 @dataclass(frozen=True, kw_only=True)
 class SessionStarted(Event):
-    learner_id: str
+    pass
 
 
 @dataclass(frozen=True, kw_only=True)

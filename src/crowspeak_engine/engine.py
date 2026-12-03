@@ -4,11 +4,9 @@ from __future__ import annotations
 
 from typing import Any, TypeVar
 
-from .features import Features
 from .generators import GenerationError, Generator, GeneratorContext, validate
 from .llm.base import LLMProvider
 from .llm.providers import JOB_CORRECTIONS, Providers
-from .prefs import InteractionPrefs
 from .session import Learner, Session
 
 T = TypeVar("T")
@@ -41,13 +39,9 @@ class Engine:
     def providers(self) -> Providers:
         return self._providers
 
-    def start_session(
-        self,
-        learner: Learner,
-        prefs: InteractionPrefs | None = None,
-        features: Features | None = None,
-    ) -> Session:
-        return Session(learner, self._providers, prefs, features)
+    def start_session(self) -> Session:
+        """A new, empty session: add learners with `join` and NPCs with `add_npc`."""
+        return Session(self._providers)
 
     async def generate(self, generator: Generator[T], learner: Learner, **params: Any) -> T:
         """Run a structured job that isn't part of a conversation. The generator's `job`

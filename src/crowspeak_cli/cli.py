@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+import dataclasses
 import os
 import sys
 from collections.abc import Callable
@@ -185,11 +186,15 @@ async def _chat(
     corrections: bool,
     color: bool,
 ) -> None:
-    features = Features(corrections=True) if corrections else None
-    session = engine.start_session(learner, features=features)
-    conversation = session.converse(
-        Npc.default(native_language=learner.target.language, persona=persona)
-    )
+    # Corrections are a learner default, so a `--corrections` run applies them to this
+    # session's copy of the learner without touching the saved profile.
+    if corrections:
+        features = dataclasses.replace(learner.features or Features(), corrections=True)
+        learner = dataclasses.replace(learner, features=features)
+    session = engine.start_session()
+    session.join(learner)
+    partner = session.add_npc(Npc.default(native_language=learner.target.language, persona=persona))
+    conversation = session.converse(learner.id, partner.id)
     name = conversation.npc.name.lower()
 
     print("\nCrowSpeak chat. Type 'exit' or Ctrl+C to quit.")

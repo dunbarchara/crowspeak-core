@@ -32,14 +32,17 @@ minor release may change the public API ([stability policy](docs/engine-design.m
 import asyncio
 
 from crowspeak_engine import (
-    Engine, LanguageProfile, Learner, Proficiency, ProviderConfig, Providers, Target,
+    Engine, LanguageProfile, Learner, Npc, Proficiency, ProviderConfig, Providers, Target,
     TranscriptDelta, build_provider,
 )
 
 provider = build_provider(ProviderConfig(kind="local"))  # any OpenAI-compatible server
 engine = Engine(providers=Providers(default=provider))
 learner = Learner(LanguageProfile(native="en", target=Target("es-MX", Proficiency.A2)))
-conversation = engine.start_session(learner).converse()
+session = engine.start_session()
+session.join(learner)
+session.add_npc(Npc.default(native_language="es-MX"))  # a generic partner
+conversation = session.converse(learner.id, "default")
 
 
 async def main() -> None:

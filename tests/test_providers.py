@@ -1,5 +1,7 @@
+import dataclasses
+
 import pytest
-from conftest import FakeAnalyzerLLM, FakeLLM
+from conftest import FakeAnalyzerLLM, FakeLLM, new_session, talk
 
 from crowspeak_engine import (
     JOB_CORRECTIONS,
@@ -104,8 +106,8 @@ def test_engine_rejects_both_forms_and_neither():
 
 async def test_npc_job_provider_streams_the_reply(learner):
     default, npc = FakeLLM(chunks=("default",)), FakeLLM(chunks=("npc",))
-    engine = Engine(providers=Providers(default=default, jobs={JOB_NPC: npc}))
-    conv = engine.start_session(learner).converse()
+    providers = Providers(default=default, jobs={JOB_NPC: npc})
+    conv = talk(new_session(None, learner, providers=providers))
 
     events = [e async for e in conv.send_text("hi")]
 
@@ -116,8 +118,9 @@ async def test_npc_job_provider_streams_the_reply(learner):
 async def test_default_serves_corrections_when_only_npc_is_overridden(es_learner):
     default = Both()
     npc = FakeLLM(chunks=("¡Hola!",))
-    engine = Engine(providers=Providers(default=default, jobs={JOB_NPC: npc}))
-    conv = engine.start_session(es_learner, ES_PREFS, Features(corrections=True)).converse()
+    providers = Providers(default=default, jobs={JOB_NPC: npc})
+    learner = dataclasses.replace(es_learner, prefs=ES_PREFS, features=Features(corrections=True))
+    conv = talk(new_session(None, learner, providers=providers))
 
     events = await _drain(conv)
 
@@ -127,11 +130,10 @@ async def test_default_serves_corrections_when_only_npc_is_overridden(es_learner
 
 
 async def test_converse_fails_fast_when_the_npc_provider_cannot_stream(learner):
-    engine = Engine(providers=Providers(default=FakeAnalyzerLLM()))
-    session = engine.start_session(learner)
+    session = new_session(None, learner, providers=Providers(default=FakeAnalyzerLLM()))
 
     with pytest.raises(ProviderError, match="stream"):
-        session.converse()
+        talk(session)
 
 
 async def _drain(conv):

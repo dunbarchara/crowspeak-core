@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from crowspeak_engine import Engine, LanguageProfile, Learner, Proficiency, Target
+from crowspeak_engine import Engine, LanguageProfile, Learner, Npc, Proficiency, Target
 
 
 class FakeLLM:
@@ -30,9 +30,32 @@ def learner():
     return Learner(LanguageProfile(native="en", target=Target("ja", Proficiency.A2)))
 
 
+def new_session(llm, learner, *, default_npc=True, **engine_kw):
+    """A session with `learner` joined and, by default, the generic partner `default` added
+    (it natively speaks the learner's target language)."""
+    session = Engine(llm, **engine_kw).start_session()
+    session.join(learner)
+    if default_npc:
+        session.add_npc(Npc.default(native_language=learner.target.language))
+    return session
+
+
+def talk(session, npc=None, **kw):
+    """The conversation between the session's only learner and `npc` (an Npc, added if
+    new; default: the generic partner)."""
+    (learner_id,) = session.learners
+    if npc is None:
+        npc_id = "default"
+    else:
+        if npc.id not in session.npcs:
+            session.add_npc(npc)
+        npc_id = npc.id
+    return session.converse(learner_id, npc_id, **kw)
+
+
 @pytest.fixture
 def session(llm, learner):
-    return Engine(llm).start_session(learner)
+    return new_session(llm, learner)
 
 
 class FakeAnalyzerLLM:

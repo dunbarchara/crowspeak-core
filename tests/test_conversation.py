@@ -1,15 +1,17 @@
 import asyncio
 
 import pytest
-from conftest import FakeLLM
+from conftest import FakeLLM, new_session, talk
 
 from crowspeak_engine import (
-    Engine,
     EngineError,
     ExpressionChange,
     Features,
     LanguageProfile,
+    Learner,
     Npc,
+    Proficiency,
+    Target,
     TranscriptDelta,
     TurnCompleted,
 )
@@ -22,7 +24,7 @@ async def collect(conv, text):
 
 
 async def test_normal_turn_event_sequence(session, llm):
-    conv = session.converse()
+    conv = talk(session)
     events = await collect(conv, "こんにちは")
     kinds = [type(e) for e in events]
     assert kinds == [TranscriptDelta, TranscriptDelta, TranscriptDelta, TurnCompleted]
@@ -39,7 +41,7 @@ async def test_normal_turn_event_sequence(session, llm):
 async def test_deltas_join_trivially_into_full_message(session, llm):
     """A non-streaming consumer should be able to reconstruct the full reply by
     joining every non-final TranscriptDelta's text, in order."""
-    conv = session.converse()
+    conv = talk(session)
     events = await collect(conv, "hi")
     deltas = [e for e in events if isinstance(e, TranscriptDelta) and not e.final]
     joined = "".join(e.text for e in deltas)
@@ -50,7 +52,7 @@ async def test_deltas_join_trivially_into_full_message(session, llm):
 
 async def test_provider_failure_rolls_back_and_conversation_stays_usable(learner):
     llm = FakeLLM(chunks=[], error=RuntimeError("boom"))
-    conv = Engine(llm).start_session(learner).converse()
+    conv = talk(new_session(llm, learner))
     events = await collect(conv, "hi")
     assert len(events) == 1 and isinstance(events[0], EngineError)
     assert events[0].message == "boom" and conv.history == []
@@ -64,12 +66,12 @@ async def test_provider_failure_rolls_back_and_conversation_stays_usable(learner
 
 def test_start_event(session):
     ev = session.start_event()
-    assert ev.session_id == session.session_id and ev.learner_id == session.learner.id
+    assert ev.session_id == session.session_id
 
 
 async def test_cancellation_mid_stream_persists_partial_reply_as_interrupted(session, llm):
     llm.chunks = ["Hel", "lo", " world"]
-    conv = session.converse()
+    conv = talk(session)
     gen = conv.send_text("hi")
     await gen.__anext__()  # "Hel"
     await gen.__anext__()  # "lo"
@@ -92,7 +94,7 @@ async def test_cancellation_before_any_output_rolls_back(learner):
             await hung.wait()
             yield "unreachable"  # pragma: no cover
 
-    conv = Engine(HangingLLM()).start_session(learner).converse()
+    conv = talk(new_session(HangingLLM(), learner))
     task = asyncio.ensure_future(collect(conv, "hi"))
     await asyncio.sleep(0)  # let send_text append the user message and start streaming
     task.cancel()
@@ -106,13 +108,13 @@ async def test_multi_npc_events_are_isolated_per_conversation(session, llm):
     alice = Npc(id="alice", name="Alice", persona="", language=LanguageProfile(native="ja"))
     bob = Npc(id="bob", name="Bob", persona="", language=LanguageProfile(native="ja"))
 
-    conv_a = session.converse(alice)
+    conv_a = talk(session, alice)
     events_a = await collect(conv_a, "hi alice")
     assert all(e.conversation_id == conv_a.conversation_id for e in events_a)
     assert all(e.speaker_id == "alice" for e in events_a)
 
     llm.chunks = ["Hel", "lo"]
-    conv_b = session.converse(bob)
+    conv_b = talk(session, bob)
     events_b = await collect(conv_b, "hi bob")
     assert all(e.conversation_id == conv_b.conversation_id for e in events_b)
     assert all(e.speaker_id == "bob" for e in events_b)
@@ -122,18 +124,23 @@ async def test_multi_npc_events_are_isolated_per_conversation(session, llm):
     assert len(conv_b.history) == 2
 
 
-def test_npc_id_may_not_equal_the_learner_id(session):
-    clash = Npc(
-        id=session.learner.id, name="Clash", persona="", language=LanguageProfile(native="ja")
-    )
-
-    with pytest.raises(ValueError, match="same as the learner id"):
-        session.converse(clash)
+def test_ids_are_one_namespace_across_learners_and_npcs(session, learner):
+    clash = Npc(id=learner.id, name="Clash", persona="", language=LanguageProfile(native="ja"))
+    with pytest.raises(ValueError, match="already in use"):
+        session.add_npc(clash)
+    with pytest.raises(ValueError, match="already in use"):
+        session.join(learner)
+    with pytest.raises(ValueError, match="already in use"):
+        session.add_npc(Npc.default(native_language="ja"))
+    with pytest.raises(ValueError, match="already in use"):
+        session.join(
+            Learner(LanguageProfile(native="en", target=Target("ja", Proficiency.A2)), id="default")
+        )
 
 
 async def test_tags_become_expression_events_and_are_stripped_from_text(session, llm):
     llm.chunks = ["[hap", "py] Bonjour", "! [thinking] ", "Et toi ?"]
-    conv = session.converse(features=ON)
+    conv = talk(session, features=ON)
     events = await collect(conv, "hi")
 
     kinds = [type(e) for e in events]
@@ -154,7 +161,7 @@ async def test_tags_become_expression_events_and_are_stripped_from_text(session,
 
 async def test_history_sent_back_to_llm_keeps_tags(session, llm):
     llm.chunks = ["[sad] Oh no."]
-    conv = session.converse(features=ON)
+    conv = talk(session, features=ON)
     await collect(conv, "first")
     await collect(conv, "second")
     assistant = [m for m in llm.calls[1] if m["role"] == "assistant"]
@@ -164,14 +171,14 @@ async def test_history_sent_back_to_llm_keeps_tags(session, llm):
 
 async def test_reply_with_only_a_tag_still_completes(session, llm):
     llm.chunks = ["[angry]"]
-    events = await collect(session.converse(features=ON), "hi")
+    events = await collect(talk(session, features=ON), "hi")
     assert [e.label for e in events if isinstance(e, ExpressionChange)] == ["angry"]
     assert events[-1].message.content == ""
 
 
 async def test_cancellation_persists_clean_text_and_raw(session, llm):
     llm.chunks = ["[happy] Hel", "lo", " world"]
-    conv = session.converse(features=ON)
+    conv = talk(session, features=ON)
     gen = conv.send_text("hi")
     await gen.__anext__()  # ExpressionChange(happy)
     await gen.__anext__()  # "Hel"
@@ -184,7 +191,7 @@ async def test_cancellation_persists_clean_text_and_raw(session, llm):
 
 
 async def test_expression_on_defaults_to_neutral_before_first_text(session, llm):
-    events = await collect(session.converse(features=ON), "hi")
+    events = await collect(talk(session, features=ON), "hi")
     assert [type(e) for e in events] == [
         ExpressionChange,
         TranscriptDelta,
@@ -197,7 +204,7 @@ async def test_expression_on_defaults_to_neutral_before_first_text(session, llm)
 
 async def test_expression_off_by_default_strips_stray_tags_without_events(session, llm):
     llm.chunks = ["[happy] Bon", "jour"]
-    conv = session.converse()
+    conv = talk(session)
     events = await collect(conv, "hi")
     assert not any(isinstance(e, ExpressionChange) for e in events)
     assert "".join(e.text for e in events if isinstance(e, TranscriptDelta)) == "Bonjour"
@@ -205,11 +212,11 @@ async def test_expression_off_by_default_strips_stray_tags_without_events(sessio
     assert "[happy]" not in llm.calls[0][0]["content"]  # no tag instruction in the prompt
 
 
-async def test_session_default_and_conversation_override(session, llm):
-    session.set_features(ON)
-    on_conv = session.converse()
+async def test_learner_default_and_conversation_override(session, llm, learner):
+    session.set_learner_defaults(learner.id, None, ON)
+    on_conv = talk(session)
     off = Npc(id="off", name="Off", persona="", language=LanguageProfile(native="ja"))
-    off_conv = session.converse(off, features=Features(expression=False))
+    off_conv = talk(session, off, features=Features(expression=False))
 
     assert any(isinstance(e, ExpressionChange) for e in await collect(on_conv, "hi"))
     assert not any(isinstance(e, ExpressionChange) for e in await collect(off_conv, "hi"))
@@ -217,7 +224,7 @@ async def test_session_default_and_conversation_override(session, llm):
 
 async def test_toggling_expression_between_turns(session, llm):
     llm.chunks = ["[sad] Oh no."]
-    conv = session.converse(features=ON)
+    conv = talk(session, features=ON)
     await collect(conv, "one")
     conv.set_features(Features(expression=False))
     events = await collect(conv, "two")

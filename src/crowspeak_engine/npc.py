@@ -18,6 +18,9 @@ class Npc:
     # Opt-in constraints. None means unrestricted.
     understands: frozenset[str] | None = None
     speaks: frozenset[str] | None = None
+    # Whether this NPC can show expressions. When True, expression is on for every
+    # learner unless they turn it off (`Features(expression=False)`).
+    supports_expression: bool = False
 
     @classmethod
     def default(cls, native_language: str, persona: str | None = None) -> Npc:
