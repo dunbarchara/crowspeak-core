@@ -1,4 +1,4 @@
-"""A conversation between one learner and one Npc."""
+"""A conversation: its participants, transcript and turn queue."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 from .analyzers import AnalyzerContext, CorrectionsAnalyzer, Turn
 from .conversation_types import Message, Role
 from .corrections import Corrections
-from .errors import QueueFull
+from .errors import ConstraintError, QueueFull
 from .events import (
     AnalyzerError,
     CorrectionsReady,
@@ -19,7 +19,9 @@ from .events import (
     Event,
     ExpressionChange,
     LearnerMessage,
+    ParticipantJoined,
     ParticipantLeft,
+    SelectorError,
     TranscriptDelta,
     TurnCompleted,
     TurnFinished,
@@ -33,6 +35,7 @@ from .npc import Npc
 from .prefs import InteractionPrefs, resolve_prefs
 from .prompts import build_system_prompt
 from .relationships import Relationship
+from .speakers import SpeakerRequest, SpokenLine
 
 if TYPE_CHECKING:
     from .session import Learner, Session
@@ -41,6 +44,8 @@ if TYPE_CHECKING:
 ANALYZER_HISTORY = 4
 # The most learner messages a conversation holds while a reply is in progress.
 MAX_WAITING = 5
+# How many recent lines the speaker selector is shown.
+SELECTOR_HISTORY = 10
 
 
 @dataclasses.dataclass(frozen=True)
@@ -56,53 +61,162 @@ def npc_context(history: list[Message], npc_id: str) -> list[Message]:
 
 
 class Conversation:
-    """Owns the transcript and turn queue for one learner/Npc pair. The learner's defaults
-    come from the (world-level) Session it belongs to; the per-NPC overrides and the
-    durable history live on the learner's `Relationship` with this NPC.
+    """Owns the transcript and turn queue of one conversation. Usually that is one learner
+    with one NPC (from `Session.converse`); a group has more participants, such as a set
+    piece from `Session.create_conversation` that learners join. Learner defaults come
+    from the Session; per-NPC overrides and durable history live on each learner's
+    `Relationship` with each NPC.
 
     `send_text` only submits: replies run one at a time in a task the conversation owns,
-    and everything that happens arrives on the learner's feed. A message sent during a
+    and everything that happens arrives on the learners' feeds. A message sent during a
     reply waits for it (and its corrections) and is answered as a response to the whole
-    reply; there is no interruption.
+    reply; there is no interruption. With one learner and one NPC the NPC replies; in a
+    group the session's speaker selector picks one NPC or nobody. NPCs only reply to
+    learners, never to each other.
 
-    A conversation is active until its last learner is removed with `remove_participant`
-    (walking away or leaving). It can then be resumed through `Session.converse`.
+    `remove_participant` takes someone out (walking away or leaving). A conversation
+    closes when no NPC is left, or no learner (unless it is a set piece, which waits for
+    one). A closed one-on-one can be resumed through `Session.converse`.
+
+    Properties and methods that speak of "the" learner or NPC need there to be only one;
+    pass ids in a group.
     """
 
     def __init__(
         self,
         session: Session,
-        learner_id: str,
-        npc: Npc,
         providers: Providers,
+        npcs: list[Npc],
+        learner: Learner | None = None,
         conversation_id: str | None = None,
         history: list[Message] | None = None,
+        set_piece: bool = False,
     ) -> None:
         self.conversation_id = conversation_id or str(uuid.uuid4())
         self.session = session
-        self.learner_id = learner_id
-        self.npc = npc
+        self.set_piece = set_piece
+        self.closed = False
         # Everyone present, by id. Messages sent now are visible to exactly these.
-        self.participants: list[str] = [learner_id, npc.id]
+        self.participants: list[str] = [n.id for n in npcs]
+        # Everyone who has ever been here, so a reply in flight can outlive a departure.
+        self._npcs: dict[str, Npc] = {n.id: n for n in npcs}
+        self._learners: dict[str, Learner] = {}
+        if learner is not None:
+            self.participants.insert(0, learner.id)
+            self._learners[learner.id] = learner
         self.history: list[Message] = history if history is not None else []
         self._providers = providers
-        self._llm = providers.for_job(JOB_NPC, "stream")  # fail at converse(), not mid-turn
-        self._last_learner = session.learner(learner_id)
+        self._llm = providers.for_job(JOB_NPC, "stream")  # fail now, not mid-turn
         self._current: _Turn | None = None  # the turn in flight
         self._waiting: deque[_Turn] = deque()
         self._worker: asyncio.Task | None = None
-        self.resolve()  # fail fast on constraint violations
+        if learner is not None and len(npcs) == 1 and not set_piece:
+            self.resolve()  # fail fast on constraint violations
+
+    # ---- participants ----------------------------------------------------------------
+
+    @property
+    def learner_ids(self) -> list[str]:
+        """The learners present."""
+        return [p for p in self.participants if p in self._learners]
+
+    @property
+    def npcs(self) -> list[Npc]:
+        """The NPCs present."""
+        return [self._npcs[p] for p in self.participants if p in self._npcs]
+
+    @property
+    def learner_id(self) -> str:
+        ids = self.learner_ids or list(self._learners)
+        if len(ids) != 1:
+            raise ValueError(f"this conversation has {len(ids)} learners; say which one")
+        return ids[0]
+
+    @property
+    def npc(self) -> Npc:
+        npcs = self.npcs or list(self._npcs.values())
+        if len(npcs) != 1:
+            raise ValueError(f"this conversation has {len(npcs)} NPCs; say which one")
+        return npcs[0]
 
     @property
     def learner(self) -> Learner:
+        return self._profile(self.learner_id)
+
+    def _profile(self, learner_id: str) -> Learner:
         # A reply still in flight outlives a learner who left, so keep the last one seen.
-        self._last_learner = self.session.learners.get(self.learner_id, self._last_learner)
-        return self._last_learner
+        learner = self.session.learners.get(learner_id, self._learners[learner_id])
+        self._learners[learner_id] = learner
+        return learner
+
+    def speaker_name(self, participant_id: str) -> str:
+        """What a participant is called in prompts."""
+        if participant_id in self._npcs:
+            return self._npcs[participant_id].name
+        learner = self._profile(participant_id)
+        if learner.name:
+            return learner.name
+        if len(self._learners) == 1:
+            return "Learner"
+        return f"Learner {list(self._learners).index(participant_id) + 1}"
+
+    def is_pair(self, learner_id: str, npc: Npc) -> bool:
+        """True if only this learner and this NPC have ever been in it (a one-on-one)."""
+        return (
+            not self.set_piece
+            and list(self._learners) == [learner_id]
+            and list(self._npcs.values()) == [npc]
+        )
+
+    def reopen(self, learner_id: str, npc_id: str) -> None:
+        """Used by the session to bring back a one-on-one whose reply is still finishing."""
+        self.participants = [learner_id, npc_id]
+        self.closed = False
+
+    def add_participant(self, learner_id: str) -> None:
+        """A learner joins. Joining is always explicit, and they see history only from
+        now on. (NPCs cannot be added to an existing conversation.)"""
+        self.session.check_open()
+        if self.closed:
+            raise RuntimeError("this conversation has ended")
+        learner = self.session.learner(learner_id)
+        if learner_id in self.participants:
+            raise ValueError(f"{learner_id!r} is already in this conversation")
+        self.participants.append(learner_id)
+        self._learners[learner_id] = learner
+        self._publish(ParticipantJoined(**self._ids(learner_id)))
+
+    def remove_participant(self, participant_id: str) -> None:
+        """Take someone out of the conversation (the exit hook: a learner walks away or
+        leaves). Relationships keep the history. The conversation closes when no NPC is
+        left, or no learner (unless it is a set piece).
+
+        A reply already in flight still finishes and is saved. A leaving learner's
+        waiting messages are dropped (`TurnSkipped`), as are all of them on closing."""
+        if participant_id not in self.participants:
+            raise KeyError(f"{participant_id!r} is not in this conversation")
+        present = frozenset(self.participants)
+        remaining = [p for p in self.participants if p != participant_id]
+        closing = not any(p in self._npcs for p in remaining) or (
+            not self.set_piece and not any(p in self._learners for p in remaining)
+        )
+        dropped = [t for t in self._waiting if closing or t.message.author_id == participant_id]
+        for turn in dropped:
+            self._waiting.remove(turn)
+            self._publish(
+                TurnSkipped(message_id=turn.message.id, **self._ids(turn.message.author_id)),
+                turn.message.audience,
+            )
+        self._publish(ParticipantLeft(**self._ids(participant_id)), present)
+        self.participants.remove(participant_id)
+        if closing:
+            self.closed = True
+            self.session.close_conversation(self)
 
     @property
     def active(self) -> bool:
-        """False once the learner (or the NPC) has been removed."""
-        return self.learner_id in self.participants and self.npc.id in self.participants
+        """False once the conversation has closed."""
+        return not self.closed
 
     @property
     def busy(self) -> bool:
@@ -118,6 +232,12 @@ class Conversation:
     def worker(self) -> asyncio.Task | None:
         """The task running this conversation's turns, if one is running."""
         return self._worker if self._worker is not None and not self._worker.done() else None
+
+    def history_for(self, participant_id: str) -> list[Message]:
+        """The part of the transcript this participant witnessed."""
+        return [m for m in self.history if participant_id in m.audience]
+
+    # ---- settings --------------------------------------------------------------------
 
     @property
     def relationship(self) -> Relationship:
@@ -144,51 +264,78 @@ class Conversation:
         rel.features = features
         self.session.save_relationship(rel)
 
-    def remove_participant(self, participant_id: str) -> None:
-        """Take someone out of the conversation (the exit hook: a learner walks away or
-        leaves). Their relationship keeps the history. Once no learner (or no NPC) is left
-        the conversation is inactive and `Session.converse` may resume it within the resume
-        window.
+    def _pair(self, learner_id: str | None, npc_id: str | None) -> tuple[Learner, Npc]:
+        learner = self._profile(learner_id or self.learner_id)
+        return learner, self.npc if npc_id is None else self._npcs[npc_id]
 
-        A reply already in flight still finishes and is saved. Waiting messages that can
-        no longer be answered are dropped (`TurnSkipped`)."""
-        if participant_id not in self.participants:
-            raise KeyError(f"{participant_id!r} is not in this conversation")
-        while self._waiting:
-            turn = self._waiting.popleft()
-            self._publish(TurnSkipped(message_id=turn.message.id, **self._ids(self.learner_id)))
-        self._publish(ParticipantLeft(**self._ids(participant_id)))
-        self.participants.remove(participant_id)
-        if not self.active:
-            self.session.close_conversation(self)
+    def resolved_features(
+        self, learner_id: str | None = None, npc_id: str | None = None
+    ) -> ResolvedFeatures:
+        learner, npc = self._pair(learner_id, npc_id)
+        rel = self.session.relationship(learner.id, npc.id)
+        return resolve_features(npc, rel.features, learner.features)
 
-    def resolved_features(self) -> ResolvedFeatures:
-        return resolve_features(self.npc, self.features, self.learner.features)
+    def resolve(self, learner_id: str | None = None, npc_id: str | None = None) -> tuple[str, str]:
+        """The (input_language, response_language) currently in effect.
 
-    def resolve(self) -> tuple[str, str]:
-        """The (input_language, response_language) currently in effect."""
-        learner = self.learner
-        return resolve_prefs(learner.language, self.npc, self.prefs, learner.prefs)
+        One-on-one, settings the NPC can't accommodate raise ConstraintError. In a group or
+        set piece nobody is excluded for that: the settings that don't fit are ignored, so
+        the NPC can still be asked and react as someone who doesn't understand would."""
+        learner, npc = self._pair(learner_id, npc_id)
+        rel = self.session.relationship(learner.id, npc.id)
+        try:
+            return resolve_prefs(learner.language, npc, rel.prefs, learner.prefs)
+        except ConstraintError:
+            if not (self.set_piece or len(self.participants) > 2):
+                raise
+        try:
+            return resolve_prefs(learner.language, npc)
+        except ConstraintError:  # nothing the learner knows is understood
+            speaks = min(npc.speaks) if npc.speaks else npc.language.native
+            return learner.language.native, speaks
 
-    def system_prompt(self) -> str:
-        input_lang, response_lang = self.resolve()
+    def _labelled(self, learner_id: str, npc_id: str) -> bool:
+        """Whether the model needs speaker names: anyone besides this pair is or was heard."""
+        return len(self.participants) > 2 or any(
+            m.author_id not in ("", learner_id, npc_id) for m in npc_context(self.history, npc_id)
+        )
+
+    def system_prompt(self, learner_id: str | None = None, npc_id: str | None = None) -> str:
+        learner, npc = self._pair(learner_id, npc_id)
+        input_lang, response_lang = self.resolve(learner.id, npc.id)
+        others: list[str] = []
+        if self._labelled(learner.id, npc.id):
+            others = [self.speaker_name(p) for p in self.participants if p != npc.id]
+        expression = self.resolved_features(learner.id, npc.id).expression
         return build_system_prompt(
-            self.learner.language,
-            self.npc,
+            learner.language,
+            npc,
             input_lang,
             response_lang,
-            expressions=EXPRESSIONS if self.resolved_features().expression else (),
+            expressions=EXPRESSIONS if expression else (),
+            group=others,
+            speaker=self.speaker_name(learner.id) if others else None,
         )
 
-    def to_api_messages(self) -> list[dict]:
-        messages = [{"role": "system", "content": self.system_prompt()}]
+    def to_api_messages(
+        self, learner_id: str | None = None, npc_id: str | None = None
+    ) -> list[dict]:
+        """What the model sees when `npc_id` replies to `learner_id`."""
+        learner, npc = self._pair(learner_id, npc_id)
+        messages = [{"role": "system", "content": self.system_prompt(learner.id, npc.id)}]
         # With expression on, send the model its own tagged output so it keeps following
         # the tag format; otherwise send clean text so it never sees tags.
-        tagged = self.resolved_features().expression
-        messages.extend(
-            {"role": m.role, "content": (m.raw or m.content) if tagged else m.content}
-            for m in npc_context(self.history, self.npc.id)
-        )
+        tagged = self.resolved_features(learner.id, npc.id).expression
+        labelled = self._labelled(learner.id, npc.id)
+        for m in npc_context(self.history, npc.id):
+            if m.role == "assistant" and m.author_id in ("", npc.id):
+                content = (m.raw or m.content) if tagged else m.content
+                messages.append({"role": "assistant", "content": content})
+            else:
+                content = (
+                    f"{self.speaker_name(m.author_id)}: {m.content}" if labelled else m.content
+                )
+                messages.append({"role": "user", "content": content})
         return messages
 
     # ---- history ---------------------------------------------------------------------
@@ -211,23 +358,29 @@ class Conversation:
             **kw,  # type: ignore[arg-type]
         )
 
-    def _in_relationship(self, message: Message) -> bool:
-        return self.learner_id in message.audience and self.npc.id in message.audience
+    def _relationships(self, message: Message) -> list[Relationship]:
+        """Every learner/NPC relationship whose two members could both see `message`."""
+        return [
+            self.session.relationship(learner_id, npc_id)
+            for learner_id in self._learners
+            if learner_id in message.audience
+            for npc_id in self._npcs
+            if npc_id in message.audience
+        ]
 
     def _record(self, message: Message) -> None:
-        """Append to the transcript and to the relationship if its audience includes both."""
+        """Append to the transcript and to the relationships that witnessed it."""
         self.history.append(message)
-        if self._in_relationship(message):
-            rel = self.relationship
+        for rel in self._relationships(message):
             rel.history.append(message)
             self.session.save_relationship(rel)
 
     def _discard(self, message: Message) -> None:
-        """Roll `message` back out of the transcript and the relationship."""
+        """Roll `message` back out of the transcript and the relationships."""
         self.history[:] = [m for m in self.history if m.id != message.id]
-        rel = self.relationship
-        rel.history[:] = [m for m in rel.history if m.id != message.id]
-        self.session.save_relationship(rel)
+        for rel in self._relationships(message):
+            rel.history[:] = [m for m in rel.history if m.id != message.id]
+            self.session.save_relationship(rel)
 
     def _ids(self, speaker_id: str) -> dict:
         return {
@@ -236,30 +389,56 @@ class Conversation:
             "speaker_id": speaker_id,
         }
 
-    def _corrections_analyzer(self) -> CorrectionsAnalyzer | None:
-        """The analyzer to run on a learner message this turn, or None if not applicable."""
-        if not self.resolved_features().corrections:
-            return None
-        if self.resolve()[0] != self.learner.target.language:
-            return None  # the learner isn't expected to write in their target language
+    def _is_group(self, audience: frozenset[str]) -> bool:
+        learners = sum(p in self._learners for p in audience)
+        npcs = sum(p in self._npcs for p in audience)
+        return learners != 1 or npcs != 1
+
+    def _corrections_analyzer(
+        self, learner_id: str, audience: frozenset[str]
+    ) -> CorrectionsAnalyzer | None:
+        """The analyzer to run on a learner message, or None if not applicable. In a group
+        only the learner's own defaults apply, since no NPC is chosen yet."""
+        learner = self._profile(learner_id)
+        writes: str | None = None
+        if self._is_group(audience):
+            wanted = bool(learner.features and learner.features.corrections)
+            writes = (
+                learner.prefs and learner.prefs.learner_input_language
+            ) or learner.language.native
+        else:
+            npc_id = next(p for p in audience if p in self._npcs)
+            wanted = self.resolved_features(learner_id, npc_id).corrections
+            if wanted:
+                writes = self.resolve(learner_id, npc_id)[0]
+        if not wanted or writes != learner.target.language:
+            return None  # off, or the learner isn't expected to write in their target
         # Raises ProviderError (a ValueError) if the job's provider can't return JSON.
         return CorrectionsAnalyzer(self._providers.for_job(CorrectionsAnalyzer.name, "json"))
 
     def _attach_corrections(self, message_id: str, corrections: Corrections) -> None:
         # (not found: the turn was rolled back; nothing to attach to)
-        for messages in (self.history, self.relationship.history):
-            for i, m in enumerate(messages):
-                if m.id == message_id:
-                    messages[i] = dataclasses.replace(m, corrections=corrections)
-        self.session.save_relationship(self.relationship)
+        message = next((m for m in self.history if m.id == message_id), None)
+        if message is None:
+            return
+        updated = dataclasses.replace(message, corrections=corrections)
+        self.history[:] = [updated if m.id == message_id else m for m in self.history]
+        for rel in self._relationships(message):
+            rel.history[:] = [updated if m.id == message_id else m for m in rel.history]
+            self.session.save_relationship(rel)
 
     def _start_analysis(
         self, analyzer: CorrectionsAnalyzer, message: Message, earlier: list[Message]
     ) -> asyncio.Task:
-        learner = self.learner
+        author = message.author_id
+        learner = self._profile(author)
+        group = self._is_group(message.audience)
         turns: tuple[Turn, ...] = tuple(
-            ("LEARNER" if m.role == "user" else "NPC", m.content)
-            for m in earlier[-ANALYZER_HISTORY:]
+            (
+                "LEARNER" if m.role == "user" else "NPC",
+                f"{self.speaker_name(m.author_id)}: {m.content}" if group else m.content,
+            )
+            for m in [m for m in earlier if author in m.audience][-ANALYZER_HISTORY:]
             if m.role != "system"
         )
         context = AnalyzerContext(
@@ -283,21 +462,25 @@ class Conversation:
         """Submit a learner message and return its id; the reply arrives on the feed.
 
         Problems known now raise and nothing is accepted: KeyError (not a participant),
-        RuntimeError (ended conversation or closed session), ConstraintError,
-        ProviderError (corrections on with no JSON-capable provider) and QueueFull.
+        RuntimeError (ended conversation or closed session), ConstraintError (one-on-one
+        only), ProviderError (corrections on with no JSON-capable provider) and QueueFull.
         """
         self.session.check_open()
         if not self.active:
             raise RuntimeError("this conversation has ended; call Session.converse to resume it")
-        if learner_id != self.learner_id or learner_id not in self.participants:
+        if learner_id not in self.learner_ids:
             raise KeyError(f"learner {learner_id!r} is not in this conversation")
-        self.resolve()
-        self._corrections_analyzer()
+        audience = frozenset(self.participants)
+        if not self._is_group(audience):
+            self.resolve(learner_id, self.npcs[0].id)
+        self._corrections_analyzer(learner_id, audience)
         if len(self._waiting) >= MAX_WAITING:
             raise QueueFull(f"{MAX_WAITING} messages are already waiting for a reply")
 
         turn = _Turn(self._new_message("user", learner_id, text))
-        self._publish(LearnerMessage(message=turn.message, **self._ids(learner_id)))
+        self._publish(
+            LearnerMessage(message=turn.message, **self._ids(learner_id)), turn.message.audience
+        )
         if self._current is None:
             self._current = turn
             self._worker = asyncio.create_task(self._work())
@@ -312,61 +495,117 @@ class Conversation:
                 try:
                     await self._run_turn(message)
                 except Exception as e:  # never stall the queue
-                    self._discard_unanswered(message)
+                    rolled_back = not self._is_group(message.audience) and (
+                        bool(self.history) and self.history[-1].id == message.id
+                    )
+                    if rolled_back:
+                        self._discard(message)
                     self._publish(
                         EngineError(
                             message=f"{type(e).__name__}: {e}",
                             message_id=message.id,
-                            **self._ids(self.npc.id),
-                        )
+                            rolled_back=rolled_back,
+                            **self._ids(message.author_id),
+                        ),
+                        message.audience,
                     )
-                self._publish(TurnFinished(message_id=message.id, **self._ids(self.npc.id)))
+                self._publish(
+                    TurnFinished(message_id=message.id, **self._ids(message.author_id)),
+                    message.audience,
+                )
                 self._current = self._waiting.popleft() if self._waiting else None
         finally:
             self._current = None
             self._waiting.clear()
             self.session.conversation_idle(self)
 
-    def _discard_unanswered(self, message: Message) -> None:
-        """Roll back a learner message that never got any reply."""
-        if self.history and self.history[-1].id == message.id:
-            self._discard(message)
+    def _publish(self, event: Event, audience: frozenset[str] | None = None) -> None:
+        """Deliver to the feeds of the learners in `audience` (default: those present)."""
+        for learner_id in self._learners:
+            if learner_id in (self.participants if audience is None else audience):
+                self.session.publish(learner_id, event)
 
-    def _publish(self, event: Event) -> None:
-        self.session.publish(self.learner_id, event)
-
-    async def _run_turn(self, user_message: Message) -> None:
-        """Reply to one learner message, publishing events as they happen. Settings are
+    async def _run_turn(self, message: Message) -> None:
+        """Answer one learner message, publishing events as they happen. Settings are
         read now, at the start of the turn."""
-        analyzer = self._corrections_analyzer()
+        author = message.author_id
+        # Those who left while it waited don't witness the reply; whoever is here when the
+        # turn starts does, even if they walk away during it.
+        audience = message.audience
+        if not self.closed:
+            audience = (audience & frozenset(self.participants)) | {author}
+        group = self._is_group(message.audience)
+        analyzer = self._corrections_analyzer(author, message.audience)
         earlier = list(self.history)
-        self._record(user_message)
-        # Whoever could see the message sees the reply, even if they walk away meanwhile.
-        audience = user_message.audience
-        ids = self._ids(self.npc.id)
-        self._publish(TurnStarted(message_id=user_message.id, **ids))
+        self._record(message)
         analysis = (
-            self._start_analysis(analyzer, user_message, earlier) if analyzer is not None else None
+            self._start_analysis(analyzer, message, earlier) if analyzer is not None else None
         )
         try:
-            if not await self._reply(user_message, audience):
-                return  # failed and rolled back; the corrections are moot
+            candidates = [n for n in self._npcs.values() if n.id in audience]
+            npc = await self._select(message, candidates) if group else candidates[0]
+            if npc is None:
+                self._publish(
+                    TurnSkipped(message_id=message.id, kept=True, **self._ids(author)), audience
+                )
+            else:
+                self._publish(TurnStarted(message_id=message.id, **self._ids(npc.id)), audience)
+                if not await self._reply(message, npc, audience, group) and not group:
+                    return  # rolled back; the corrections are moot
             if analyzer is not None and analysis is not None:
-                await self._report_corrections(analyzer.name, analysis, user_message.id)
+                await self._report_corrections(analyzer.name, analysis, message)
         finally:
             if analysis is not None and not analysis.done():
                 analysis.cancel()
 
-    async def _reply(self, user_message: Message, audience: frozenset[str]) -> bool:
-        """Stream the NPC's reply. False if the provider failed."""
-        ids = self._ids(self.npc.id)
+    async def _select(self, message: Message, candidates: list[Npc]) -> Npc | None:
+        """Ask the session's speaker selector who answers in a group. A failure is
+        reported and means nobody does."""
+        if not candidates:
+            return None
+        eligible = {npc.id: npc for npc in candidates}
+        lines = tuple(
+            SpokenLine(m.author_id, self.speaker_name(m.author_id), m.content)
+            for m in self.history[-SELECTOR_HISTORY:]
+        )
+        timeout = self.session.selector_timeout
+        try:
+            chosen = await asyncio.wait_for(
+                self.session.speaker_selector.select(
+                    SpeakerRequest(lines, tuple(eligible.values()))
+                ),
+                timeout,
+            )
+            if chosen is not None and chosen not in eligible:
+                raise ValueError(f"selector chose {chosen!r}, which is not a candidate")
+        except Exception as e:
+            reason = f"timed out after {timeout:g} s" if isinstance(e, TimeoutError) else str(e)
+            self._publish(
+                SelectorError(
+                    message_id=message.id, message=reason, **self._ids(message.author_id)
+                ),
+                message.audience,
+            )
+            return None
+        return None if chosen is None else eligible[chosen]
+
+    async def _reply(
+        self, user_message: Message, npc: Npc, audience: frozenset[str], group: bool
+    ) -> bool:
+        """Stream `npc`'s reply. False if the provider failed. In a one-on-one a message
+        that gets no reply text is rolled back; in a group it was heard, so it stays."""
+        author = user_message.author_id
+        ids = self._ids(npc.id)
         chunks: list[str] = []  # clean text, tags stripped
         raw_chunks: list[str] = []  # as the model produced it
         # Read once per turn. The parser always runs so stray tags never reach the
         # client, but events are only emitted when the feature is on.
-        emit_expression = self.resolved_features().expression
+        emit_expression = self.resolved_features(author, npc.id).expression
         parser = ExpressionTagParser()
         expressed = False  # with expression on, every turn gets one before its first text
+
+        def send(event: Event) -> None:
+            self._publish(event, audience)
 
         def render(items: list[str | Expression]) -> None:
             nonlocal expressed
@@ -374,18 +613,18 @@ class Conversation:
                 if isinstance(item, Expression):
                     if emit_expression:
                         expressed = True
-                        self._publish(ExpressionChange(label=item.label, **ids))
+                        send(ExpressionChange(label=item.label, **ids))
                     continue
                 if emit_expression and not expressed:
                     expressed = True
-                    self._publish(ExpressionChange(label=DEFAULT_EXPRESSION, **ids))
+                    send(ExpressionChange(label=DEFAULT_EXPRESSION, **ids))
                 chunks.append(item)
-                self._publish(TranscriptDelta(text=item, role="assistant", **ids))
+                send(TranscriptDelta(text=item, role="assistant", **ids))
 
         def reply_message(**kw: object) -> Message:
             return self._new_message(
                 "assistant",
-                self.npc.id,
+                npc.id,
                 "".join(chunks),
                 raw="".join(raw_chunks),
                 audience=audience,
@@ -393,7 +632,7 @@ class Conversation:
             )
 
         try:
-            async for delta in self._llm.stream(self.to_api_messages()):
+            async for delta in self._llm.stream(self.to_api_messages(author, npc.id)):
                 raw_chunks.append(delta)
                 render(parser.feed(delta))
             render(parser.finish())
@@ -401,33 +640,42 @@ class Conversation:
             # Only session shutdown cancels a turn: keep what arrived, if anything.
             if chunks:
                 self._record(reply_message(interrupted=True))
-            else:
+            elif not group:
                 self._discard(user_message)
             raise
         except Exception as e:
-            self._discard(user_message)
-            self._publish(EngineError(message=str(e), message_id=user_message.id, **ids))
+            if not group:
+                self._discard(user_message)
+            send(
+                EngineError(
+                    message=str(e), message_id=user_message.id, rolled_back=not group, **ids
+                )
+            )
             return False
 
         if emit_expression and not expressed:  # reply with no text at all
-            self._publish(ExpressionChange(label=DEFAULT_EXPRESSION, **ids))
+            send(ExpressionChange(label=DEFAULT_EXPRESSION, **ids))
         message = reply_message()
         self._record(message)
-        self._publish(TranscriptDelta(text="", role="assistant", final=True, **ids))
-        self._publish(TurnCompleted(message=message, **ids))
+        send(TranscriptDelta(text="", role="assistant", final=True, **ids))
+        send(TurnCompleted(message=message, **ids))
         return True
 
     async def _report_corrections(
-        self, analyzer_name: str, analysis: asyncio.Task, message_id: str
+        self, analyzer_name: str, analysis: asyncio.Task, message: Message
     ) -> None:
-        ids = self._ids(self.learner_id)
+        """Deliver the corrections, to the message's author only."""
+        author = message.author_id
+        ids = self._ids(author)
         timeout = self.session.corrections_timeout
+        event: Event
         try:
             corrections = await asyncio.wait_for(analysis, timeout)
         except Exception as e:
             reason = f"timed out after {timeout:g} s" if isinstance(e, TimeoutError) else str(e)
-            self._publish(
-                AnalyzerError(analyzer=analyzer_name, message_id=message_id, message=reason, **ids)
+            event = AnalyzerError(
+                analyzer=analyzer_name, message_id=message.id, message=reason, **ids
             )
         else:
-            self._publish(CorrectionsReady(message_id=message_id, corrections=corrections, **ids))
+            event = CorrectionsReady(message_id=message.id, corrections=corrections, **ids)
+        self._publish(event, frozenset({author}))

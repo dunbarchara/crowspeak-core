@@ -19,6 +19,7 @@ from .npc import Npc
 from .prefs import InteractionPrefs, resolve_prefs
 from .profile import LanguageProfile, Target
 from .relationships import InMemoryRelationshipStore, Relationship, RelationshipStore
+from .speakers import RuleSpeakerSelector, SpeakerSelector
 
 SCHEMA_VERSION = 1
 
@@ -26,6 +27,8 @@ SCHEMA_VERSION = 1
 DEFAULT_RESUME_WINDOW = 3600.0
 # Seconds a turn waits for corrections before giving up and letting the queue move on.
 DEFAULT_CORRECTIONS_TIMEOUT = 15.0
+# Seconds to wait for the speaker selector (its own retries included) in a group.
+DEFAULT_SELECTOR_TIMEOUT = 5.0
 
 
 @dataclass(frozen=True)
@@ -37,6 +40,8 @@ class Learner:
     id: str = field(default_factory=lambda: str(uuid.uuid4()))
     prefs: InteractionPrefs | None = None
     features: Features | None = None
+    # What others call them in a group. Optional.
+    name: str | None = None
 
     def __post_init__(self) -> None:
         if self.language.target is None:
@@ -57,6 +62,7 @@ class Learner:
             "language": self.language.to_dict(),
             "prefs": None if self.prefs is None else self.prefs.to_dict(),
             "features": None if self.features is None else self.features.to_dict(),
+            "name": self.name,
         }
 
     @classmethod
@@ -73,6 +79,7 @@ class Learner:
             id=data["id"],
             prefs=None if prefs is None else InteractionPrefs.from_dict(prefs),
             features=None if features is None else Features.from_dict(features),
+            name=data.get("name"),
         )
 
 
@@ -92,6 +99,8 @@ class Session:
         resume_window: float = DEFAULT_RESUME_WINDOW,
         clock: Callable[[], float] = time.time,
         corrections_timeout: float = DEFAULT_CORRECTIONS_TIMEOUT,
+        speaker_selector: SpeakerSelector | None = None,
+        selector_timeout: float = DEFAULT_SELECTOR_TIMEOUT,
     ) -> None:
         self.session_id = str(uuid.uuid4())
         self._providers = providers
@@ -102,6 +111,8 @@ class Session:
         self.npcs: dict[str, Npc] = {}
         self.conversations: dict[str, Conversation] = {}
         self.corrections_timeout = corrections_timeout
+        self.speaker_selector: SpeakerSelector = speaker_selector or RuleSpeakerSelector()
+        self.selector_timeout = selector_timeout
         # Ended conversations whose last reply is still being generated.
         self._finishing: dict[str, Conversation] = {}
         self._feeds: list[Feed] = []
@@ -240,10 +251,22 @@ class Session:
         return [c for c in self.conversations.values() if learner_id in c.participants]
 
     def close_conversation(self, conversation: Conversation) -> None:
-        """Called by a conversation that has lost its last learner."""
+        """Called by a conversation that has closed."""
         self.conversations.pop(conversation.conversation_id, None)
         if conversation.worker is not None:
             self._finishing[conversation.conversation_id] = conversation
+
+    def create_conversation(self, npc_ids: list[str]) -> Conversation:
+        """A set piece: these NPCs, together, waiting for learners to join with
+        `add_participant`. It stays open when learners leave. NPCs say nothing until a
+        learner does."""
+        self.check_open()
+        if not npc_ids or len(set(npc_ids)) != len(npc_ids):
+            raise ValueError("a conversation needs at least one NPC, each listed once")
+        npcs = [self.npc(i) for i in npc_ids]
+        conv = Conversation(self, self._providers, npcs, set_piece=True)
+        self.conversations[conv.conversation_id] = conv
+        return conv
 
     def converse(
         self,
@@ -268,7 +291,7 @@ class Session:
         if conv is None:
             conv = self._resume(learner_id, npc)
         if conv is None:
-            conv = Conversation(self, learner.id, npc, self._providers)
+            conv = Conversation(self, self._providers, [npc], learner)
         if prefs is not None:
             conv.set_prefs(prefs)
         if features is not None:
@@ -276,7 +299,7 @@ class Session:
         self._finishing.pop(conv.conversation_id, None)
         self.conversations[conv.conversation_id] = conv
         if opening:
-            conv.participants = [learner_id, npc_id]
+            conv.reopen(learner_id, npc_id)
             self.publish(
                 learner_id,
                 ParticipantJoined(
@@ -298,7 +321,7 @@ class Session:
         """An ended conversation still generating its last reply: reopen that same object,
         so the reply lands in the conversation the learner comes back to."""
         for conv in self._finishing.values():
-            if conv.learner_id == learner_id and conv.npc is npc:
+            if conv.is_pair(learner_id, npc):
                 return conv
         return None
 
@@ -309,7 +332,13 @@ class Session:
             return None
         pair = frozenset({learner_id, npc.id})
         last = next((m for m in reversed(rel.history) if m.audience == pair), None)
-        if last is None or self.now() - last.timestamp > self.resume_window:
+        # (A set piece can look like a one-on-one in history; it is still open, not ours.)
+        if (
+            last is None
+            or last.conversation_id in self.conversations
+            or self.now() - last.timestamp > self.resume_window
+        ):
             return None
         history = [m for m in rel.history if m.conversation_id == last.conversation_id]
-        return Conversation(self, learner_id, npc, self._providers, last.conversation_id, history)
+        learner = self.learner(learner_id)
+        return Conversation(self, self._providers, [npc], learner, last.conversation_id, history)

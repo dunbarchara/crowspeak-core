@@ -17,6 +17,7 @@ from .events import (
     LearnerMessage,
     ParticipantJoined,
     ParticipantLeft,
+    SelectorError,
     SessionStarted,
     TranscriptDelta,
     TurnCompleted,
@@ -38,8 +39,14 @@ from .proficiency import Proficiency
 from .profile import LanguageProfile, Target
 from .relationships import InMemoryRelationshipStore, Relationship, RelationshipStore
 from .session import Learner, Session
+from .speakers import RuleSpeakerSelector, SpeakerRequest, SpeakerSelector, SpokenLine
 
 __all__ = [
+    "RuleSpeakerSelector",
+    "SelectorError",
+    "SpeakerRequest",
+    "SpeakerSelector",
+    "SpokenLine",
     "Feed",
     "QueueFull",
     "LearnerMessage",

@@ -32,6 +32,8 @@ def build_system_prompt(
     input_language: str,
     response_language: str,
     expressions: Sequence[str] = (),
+    group: Sequence[str] = (),
+    speaker: str | None = None,
 ) -> str:
     parts = [
         npc.persona,
@@ -41,6 +43,13 @@ def build_system_prompt(
         f"you must respond only in {response_language}.",
         _CONDUCT,
     ]
+
+    if group:
+        parts.append(
+            f"You are in a group conversation with {', '.join(group)}. Each of their lines "
+            f"begins with the speaker's name. You are replying to {speaker}. Speak only for "
+            "yourself, and do not start your reply with your name."
+        )
 
     # Calibrate to whoever's level matters for the language being spoken: an Npc
     # speaking its own non-native target talks at its own level; otherwise pitch

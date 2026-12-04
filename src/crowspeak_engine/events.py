@@ -50,10 +50,20 @@ class TurnStarted(ConversationEvent):
 
 @dataclass(frozen=True, kw_only=True)
 class TurnSkipped(ConversationEvent):
-    """The learner message `message_id` will get no reply and is not kept (for example
-    it was still waiting when its author left)."""
+    """The learner message `message_id` will get no reply. With `kept` False it is not in
+    history either (it was still waiting when its author left); with `kept` True it was
+    heard, but in a group no NPC answers it."""
 
     message_id: str
+    kept: bool = False
+
+
+@dataclass(frozen=True, kw_only=True)
+class SelectorError(ConversationEvent):
+    """Choosing who should reply in a group failed, so nobody does."""
+
+    message_id: str
+    message: str
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -87,8 +97,10 @@ class TurnCompleted(ConversationEvent):
 class EngineError(ConversationEvent):
     message: str
     recoverable: bool = True
-    # The learner message whose turn failed. That message is rolled back out of history.
+    # The learner message whose turn failed. In a one-on-one it is rolled back out of
+    # history (`rolled_back`); in a group others heard it, so it stays.
     message_id: str | None = None
+    rolled_back: bool = True
 
 
 @dataclass(frozen=True, kw_only=True)

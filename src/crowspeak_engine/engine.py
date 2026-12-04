@@ -10,7 +10,14 @@ from .generators import GenerationError, Generator, GeneratorContext, validate
 from .llm.base import LLMProvider
 from .llm.providers import JOB_CORRECTIONS, Providers
 from .relationships import RelationshipStore
-from .session import DEFAULT_CORRECTIONS_TIMEOUT, DEFAULT_RESUME_WINDOW, Learner, Session
+from .session import (
+    DEFAULT_CORRECTIONS_TIMEOUT,
+    DEFAULT_RESUME_WINDOW,
+    DEFAULT_SELECTOR_TIMEOUT,
+    Learner,
+    Session,
+)
+from .speakers import SpeakerSelector
 
 T = TypeVar("T")
 
@@ -49,6 +56,8 @@ class Engine:
         resume_window: float = DEFAULT_RESUME_WINDOW,
         clock: Callable[[], float] = time.time,
         corrections_timeout: float = DEFAULT_CORRECTIONS_TIMEOUT,
+        speaker_selector: SpeakerSelector | None = None,
+        selector_timeout: float = DEFAULT_SELECTOR_TIMEOUT,
     ) -> Session:
         """A new, empty session: add learners with `join` and NPCs with `add_npc`.
         `resume_window` is how many seconds after its last message a one-on-one can be
@@ -59,6 +68,8 @@ class Engine:
             resume_window=resume_window,
             clock=clock,
             corrections_timeout=corrections_timeout,
+            speaker_selector=speaker_selector,
+            selector_timeout=selector_timeout,
         )
 
     async def generate(self, generator: Generator[T], learner: Learner, **params: Any) -> T:

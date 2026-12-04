@@ -118,14 +118,15 @@ Each conversation runs one turn at a time in a task it owns. A message sent duri
 | `ParticipantJoined`, `ParticipantLeft` | `speaker_id` entered or was removed from a conversation. |
 | `LearnerMessage(message)` | A learner message was accepted, possibly still waiting. |
 | `TurnStarted(message_id)` | The NPC began replying to that message. |
-| `TurnSkipped(message_id)` | A waiting message was dropped because its author left. |
+| `TurnSkipped(message_id, kept)` | No reply is coming: a waiting message dropped because its author left (`kept=False`), or a group message no NPC answers (`kept=True`). |
+| `SelectorError(message_id, message)` | Choosing a speaker in a group failed, so nobody replies. |
 | `TurnFinished(message_id)` | Nothing more follows for that message. |
 | `TranscriptDelta(text, role, final)` | A streamed piece of the reply. One extra event with `final=True` closes the stream. |
 | `ExpressionChange(label)` | Only with the `expression` feature on. How the NPC is delivering what follows. Always precedes the turn's first text (`neutral` if the model emitted no tag); may recur mid-reply. |
 | `TurnCompleted(message)` | The full assistant message, after it has been added to history. |
 | `CorrectionsReady(message_id, corrections)` | Only with the `corrections` feature on (designed, task 4b). Feedback on the learner's message `message_id`, after `TurnCompleted`. |
 | `AnalyzerError(analyzer, message_id, message)` | An analyzer failed. Non-fatal: the conversation is unaffected. Distinct from `EngineError` so wrappers can tell them apart. |
-| `EngineError(message, recoverable, message_id)` | The provider failed. That learner message was rolled back, so the conversation stays usable. |
+| `EngineError(message, recoverable, message_id, rolled_back)` | The provider failed. In a one-on-one that learner message was rolled back; in a group it stays. |
 | `SessionStarted` | Built by `session.start_event()`. It is not published to feeds, so a gateway can send it when a client connects. |
 
 Conversation events carry `session_id`, `conversation_id` and `speaker_id` (the NPC id, or the learner's id; learner and NPC ids share one namespace), so one client can multiplex many conversations in a single session. That is the concrete payoff of the Session/Conversation split.
@@ -390,7 +391,7 @@ Open until the spike is done: `Session` stops owning language defaults and a sin
 
 ### API sketch (proposed, spike step 1)
 
-Status: **draft**, revised 2026-12-02. Stages 1 to 3 are built (stage 3: the learner feed and turn queue): learner ids, `join`/`leave`/`add_npc`/`remove_npc`, learner defaults, and (stage 2) message author/audience/timestamp, in-memory `Relationship`s, `remove_participant`, and resume within the window (`start_session(resume_window=3600, clock=time.time)`). Groups and reply selection are still design. Behavior marked decided below is settled; exact names and signatures are still proposals. This is the shape of the calls only. The event vocabulary, the exact concurrency behavior and the migration plan are the spike's next steps. The sketch applies the frontend-agnostic test: the engine knows participants and relationships, never positions or distance. A wrapper that detects proximity just calls `converse(learner_id, npc_id)`.
+Status: **draft**, revised 2026-12-02. Stages 1 to 4 are built (stage 3: the learner feed and turn queue; stage 4: groups, `create_conversation`, `add_participant` and the `SpeakerSelector` interface with a rule-based stand-in): learner ids, `join`/`leave`/`add_npc`/`remove_npc`, learner defaults, and (stage 2) message author/audience/timestamp, in-memory `Relationship`s, `remove_participant`, and resume within the window (`start_session(resume_window=3600, clock=time.time)`). A model-backed speaker selector is still design. Behavior marked decided below is settled; exact names and signatures are still proposals. This is the shape of the calls only. The event vocabulary, the exact concurrency behavior and the migration plan are the spike's next steps. The sketch applies the frontend-agnostic test: the engine knows participants and relationships, never positions or distance. A wrapper that detects proximity just calls `converse(learner_id, npc_id)`.
 
 #### Today, for contrast
 
@@ -449,6 +450,22 @@ Decided and built: the wait includes corrections (15 s timeout), and at most 5 m
 - **Waiting messages.** One turn at a time per conversation; the next waits for the reply and its corrections (a corrections failure or timeout emits an error and the queue continues). Waiting messages show in feeds immediately and enter model history after the reply. At most 5 wait per conversation. A failed reply does not clear the queue.
 - **Settings resolution (interim):** conversation override, then learner, then natural default. `expression` is an NPC capability (on when supported unless the learner turns it off); `corrections` is a learner opt-in.
 
+#### Groups as built (stage 4)
+
+- `session.create_conversation(npc_ids)` makes a set piece; learners join with `add_participant`. Only learners can be added. It closes only when no NPC is left.
+- A turn is a group turn when the message's audience is not exactly one learner and one NPC. The `speaker_selector` (`start_session(speaker_selector=, selector_timeout=5)`) then picks an NPC id or none from the last 10 lines. Every NPC present is a candidate, including one who won't understand the language: in a group or set piece, settings an NPC can't accommodate are ignored rather than raising, so it can react as a person who doesn't understand would. Its failure or timeout publishes `SelectorError` and nobody replies; retries belong inside an implementation.
+- The built-in `RuleSpeakerSelector` is a stand-in: the NPC named first, else whoever spoke last, else the first. It never chooses nobody.
+- Prompts label lines with speaker names (`Learner.name`, optional) and tell the NPC who is present and whom it is answering. Reply language and level follow the learner who sent the message.
+- Corrections in a group use only the learner's own defaults (no NPC is chosen when they start) and go only to the author.
+- A reply that fails in a group does not roll back the learner's message.
+
+#### To revisit for several learners
+
+Nothing here matters with one learner per session.
+
+- **Reply level.** Reply language and level follow whoever sent the message, which could be jarring when an advanced and a beginner learner share a group. Options: a configuration for the shared world (spawn into a beginner or advanced session), or everyone adopting the settings of the learner who created it.
+- **Seeing others' corrections.** Corrections always use the sender's settings and are computed once. They are delivered live only to the author, but are stored on the message, so `history` already exposes them to a client that redraws. Decide whether to publish them to other learners (rendered apart from their own) or to hide them in `history_for`.
+
 #### What stays out of the sketch
 
-Participant lists and per-message audiences are now part of the model, but building full group encounters (scenario E) is not yet scheduled: reply selection with several NPCs, speaker labels in prompts and per-learner translations are not designed. Translation jobs, usage events and `SessionStore` are covered by the Spend visibility epic and the next spike steps.
+Per-learner translations are not designed, and multi-learner use is supported by the model but not polished. Translation jobs, usage events and `SessionStore` are covered by the Spend visibility epic and the next spike steps.
