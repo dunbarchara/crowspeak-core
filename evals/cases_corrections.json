@@ -1,0 +1,267 @@
+[
+ {
+  "id": "c01-es-ser-ir",
+  "target": "es-MX",
+  "native": "en",
+  "level": "A2",
+  "text": "Yo soy ir al mercado ayer.",
+  "history": [],
+  "expected": [
+   {
+    "wrong": "soy ir",
+    "right": "fui",
+    "category": "grammar"
+   }
+  ],
+  "traps": [],
+  "expected_corrected": "Yo fui al mercado ayer.",
+  "clean": false
+ },
+ {
+  "id": "c02-es-gustar-agreement",
+  "target": "es-MX",
+  "native": "en",
+  "level": "A2",
+  "text": "Me gusta mucho los tacos.",
+  "history": [],
+  "expected": [
+   {
+    "wrong": "gusta",
+    "right": "gustan",
+    "category": "grammar"
+   }
+  ],
+  "traps": [],
+  "expected_corrected": "Me gustan mucho los tacos.",
+  "clean": false
+ },
+ {
+  "id": "c03-es-accents-punct",
+  "target": "es-MX",
+  "native": "en",
+  "level": "A2",
+  "text": "Que lindo dia hoy",
+  "history": [],
+  "expected": [
+   {
+    "wrong": "Que",
+    "right": "Qué",
+    "category": "accents"
+   },
+   {
+    "wrong": "dia",
+    "right": "día",
+    "category": "accents"
+   },
+   {
+    "wrong": "Que lindo dia hoy",
+    "right": "¡Qué lindo día hoy!",
+    "category": "punctuation"
+   }
+  ],
+  "traps": [],
+  "expected_corrected": "¡Qué lindo día hoy!",
+  "clean": false
+ },
+ {
+  "id": "c04-es-clean",
+  "target": "es-MX",
+  "native": "en",
+  "level": "B1",
+  "text": "Ayer fui al mercado con mi hermana y compramos aguacates.",
+  "history": [],
+  "expected": [],
+  "traps": [],
+  "expected_corrected": "Ayer fui al mercado con mi hermana y compramos aguacates.",
+  "clean": true
+ },
+ {
+  "id": "c05-es-regional-clean",
+  "target": "es-MX",
+  "native": "en",
+  "level": "B1",
+  "text": "Ahorita voy a la tienda, ¿se te ofrece algo?",
+  "history": [],
+  "expected": [],
+  "traps": [
+   "Ahorita",
+   "se te ofrece"
+  ],
+  "expected_corrected": "Ahorita voy a la tienda, ¿se te ofrece algo?",
+  "clean": true
+ },
+ {
+  "id": "c06-es-gender",
+  "target": "es-MX",
+  "native": "en",
+  "level": "A2",
+  "text": "Ella tiene veinte años y vive en un casa grande.",
+  "history": [],
+  "expected": [
+   {
+    "wrong": "un casa",
+    "right": "una casa",
+    "category": "grammar"
+   }
+  ],
+  "traps": [],
+  "expected_corrected": "Ella tiene veinte años y vive en una casa grande.",
+  "clean": false
+ },
+ {
+  "id": "c07-es-accent-and-spelling",
+  "target": "es-MX",
+  "native": "en",
+  "level": "A2",
+  "text": "Quiero un cafe con leche y un pan dulze.",
+  "history": [],
+  "expected": [
+   {
+    "wrong": "cafe",
+    "right": "café",
+    "category": "accents"
+   },
+   {
+    "wrong": "dulze",
+    "right": "dulce",
+    "category": "spelling"
+   }
+  ],
+  "traps": [],
+  "expected_corrected": "Quiero un café con leche y un pan dulce.",
+  "clean": false
+ },
+ {
+  "id": "c08-es-ser-estar",
+  "target": "es-MX",
+  "native": "en",
+  "level": "A2",
+  "text": "Yo soy muy cansado hoy.",
+  "history": [],
+  "expected": [
+   {
+    "wrong": "soy",
+    "right": "estoy",
+    "category": "grammar"
+   }
+  ],
+  "traps": [],
+  "expected_corrected": "Yo estoy muy cansado hoy.",
+  "clean": false
+ },
+ {
+  "id": "c09-es-carro-clean",
+  "target": "es-MX",
+  "native": "en",
+  "level": "B1",
+  "text": "Necesito comprar un carro nuevo para mi trabajo.",
+  "history": [],
+  "expected": [],
+  "traps": [
+   "carro"
+  ],
+  "expected_corrected": "Necesito comprar un carro nuevo para mi trabajo.",
+  "clean": true
+ },
+ {
+  "id": "c10-es-a-el",
+  "target": "es-MX",
+  "native": "en",
+  "level": "B1",
+  "text": "Mañana voy a ir a el cine con mis amigos.",
+  "history": [],
+  "expected": [
+   {
+    "wrong": "a el",
+    "right": "al",
+    "category": "grammar"
+   }
+  ],
+  "traps": [],
+  "expected_corrected": "Mañana voy a ir al cine con mis amigos.",
+  "clean": false
+ },
+ {
+  "id": "c11-ja-clean",
+  "target": "ja",
+  "native": "en",
+  "level": "A1",
+  "text": "わたしはがっこうにいきます。",
+  "history": [],
+  "expected": [],
+  "traps": [],
+  "expected_corrected": "わたしはがっこうにいきます。",
+  "clean": true
+ },
+ {
+  "id": "c12-ja-particle",
+  "target": "ja",
+  "native": "en",
+  "level": "A1",
+  "text": "わたしは りんごを すきです。",
+  "history": [],
+  "expected": [
+   {
+    "wrong": "を",
+    "right": "が",
+    "category": "grammar"
+   }
+  ],
+  "traps": [],
+  "expected_corrected": "わたしは りんごが すきです。",
+  "clean": false
+ },
+ {
+  "id": "c13-ja-tense",
+  "target": "ja",
+  "native": "en",
+  "level": "A2",
+  "text": "きのう わたしは えいがを みます。",
+  "history": [],
+  "expected": [
+   {
+    "wrong": "みます",
+    "right": "みました",
+    "category": "grammar"
+   }
+  ],
+  "traps": [],
+  "expected_corrected": "きのう わたしは えいがを みました。",
+  "clean": false
+ },
+ {
+  "id": "c14-ja-adjective-past",
+  "target": "ja",
+  "native": "en",
+  "level": "A2",
+  "text": "きのうはたのしいでした。",
+  "history": [],
+  "expected": [
+   {
+    "wrong": "たのしいでした",
+    "right": "たのしかったです",
+    "category": "grammar"
+   }
+  ],
+  "traps": [],
+  "expected_corrected": "きのうはたのしかったです。",
+  "clean": false
+ },
+ {
+  "id": "c15-ja-clean-with-history",
+  "target": "ja",
+  "native": "en",
+  "level": "A1",
+  "text": "はい、ねこがすきです。",
+  "history": [
+   [
+    "NPC",
+    "どうぶつはすきですか？"
+   ]
+  ],
+  "expected": [],
+  "traps": [],
+  "expected_corrected": "はい、ねこがすきです。",
+  "clean": true
+ }
+]

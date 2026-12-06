@@ -98,7 +98,7 @@ The first run asks a few setup questions and saves them to `src/crowspeak_cli/le
 (gitignored, plain JSON you can read and edit). Later runs load it. Use `--reset` to run setup
 again and `--profile PATH` to use another file.
 
-Configure a provider with environment variables; see `.env.example`. The default provider
+Configure a provider with environment variables; see `.env.example`. For which models to use, see `docs/models.md`. The default provider
 is Azure AI Foundry using your own endpoint and key. A local OpenAI-compatible server such as
 Ollama also works (`LLM_PROVIDER=local`).
 

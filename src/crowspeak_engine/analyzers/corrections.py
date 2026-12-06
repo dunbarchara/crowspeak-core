@@ -87,6 +87,9 @@ def build_prompt(ctx: AnalyzerContext) -> list[dict]:
             "is `spelling`, and missing or wrong marks such as `¡` `¿` `,` `.` are `punctuation`.",
             f"Write every `explanation` in {ctx.native_language}, briefly, naming the rule. "
             f"{_LEVEL_HINT.get(level, '')}".strip(),
+            "Do not flag choices that are acceptable: optional commas, a missing final full stop, "
+            "a pronoun that is merely redundant, or spaces between words in Japanese written in "
+            "kana (beginners write that way). Required marks such as `¿` and `¡` still count.",
             f"Regional variants of {ctx.target_language} are correct: do not flag vocabulary or "
             "forms that are normal in that region. If unsure whether something is wrong, do not "
             "flag it.",

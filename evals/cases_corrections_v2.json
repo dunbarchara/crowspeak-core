@@ -1,0 +1,844 @@
+[
+ {
+  "id": "v01-es-A1-clean",
+  "target": "es-MX",
+  "native": "en",
+  "level": "A1",
+  "text": "Tengo veinte años y soy estudiante.",
+  "history": [],
+  "expected": [],
+  "traps": [],
+  "expected_corrected": "Tengo veinte años y soy estudiante.",
+  "clean": true
+ },
+ {
+  "id": "v02-es-A1-gender-city",
+  "target": "es-MX",
+  "native": "en",
+  "level": "A1",
+  "text": "Mi nombre es Ana y yo vivo en un ciudad.",
+  "history": [],
+  "expected": [
+   {
+    "wrong": "un ciudad",
+    "right": "una ciudad",
+    "category": "grammar"
+   }
+  ],
+  "traps": [],
+  "expected_corrected": "Mi nombre es Ana y yo vivo en una ciudad.",
+  "clean": false
+ },
+ {
+  "id": "v03-es-A1-gender-pizza",
+  "target": "es-MX",
+  "native": "en",
+  "level": "A1",
+  "text": "Me gusta el pizza y las manzanas.",
+  "history": [],
+  "expected": [
+   {
+    "wrong": "el pizza",
+    "right": "la pizza",
+    "category": "grammar"
+   },
+   {
+    "wrong": "Me gusta",
+    "right": "Me gustan",
+    "category": "grammar"
+   }
+  ],
+  "traps": [],
+  "expected_corrected": "Me gustan la pizza y las manzanas.",
+  "clean": false
+ },
+ {
+  "id": "v04-es-A1-accents-punct",
+  "target": "es-MX",
+  "native": "en",
+  "level": "A1",
+  "text": "Hola, como estas? Yo estoy bien.",
+  "history": [],
+  "expected": [
+   {
+    "wrong": "como",
+    "right": "cómo",
+    "category": "accents"
+   },
+   {
+    "wrong": "estas",
+    "right": "estás",
+    "category": "accents"
+   },
+   {
+    "wrong": "como estas?",
+    "right": "¿cómo estás?",
+    "category": "punctuation"
+   }
+  ],
+  "traps": [],
+  "expected_corrected": "Hola, ¿cómo estás? Yo estoy bien.",
+  "clean": false
+ },
+ {
+  "id": "v05-es-A1-gustar",
+  "target": "es-MX",
+  "native": "en",
+  "level": "A1",
+  "text": "Yo gusto jugar fútbol.",
+  "history": [],
+  "expected": [
+   {
+    "wrong": "Yo gusto jugar",
+    "right": "Me gusta jugar",
+    "category": "grammar"
+   }
+  ],
+  "traps": [
+   "jugar fútbol"
+  ],
+  "expected_corrected": null,
+  "clean": false
+ },
+ {
+  "id": "v06-es-A1-sister",
+  "target": "es-MX",
+  "native": "en",
+  "level": "A1",
+  "text": "Tengo dos hermanos, un hermana y un hermano.",
+  "history": [],
+  "expected": [
+   {
+    "wrong": "un hermana",
+    "right": "una hermana",
+    "category": "grammar"
+   }
+  ],
+  "traps": [],
+  "expected_corrected": "Tengo dos hermanos, una hermana y un hermano.",
+  "clean": false
+ },
+ {
+  "id": "v07-es-A1-adjective-agreement",
+  "target": "es-MX",
+  "native": "en",
+  "level": "A1",
+  "text": "Ella es muy alto y simpática.",
+  "history": [],
+  "expected": [
+   {
+    "wrong": "alto",
+    "right": "alta",
+    "category": "grammar"
+   }
+  ],
+  "traps": [],
+  "expected_corrected": "Ella es muy alta y simpática.",
+  "clean": false
+ },
+ {
+  "id": "v08-es-A2-a-el",
+  "target": "es-MX",
+  "native": "en",
+  "level": "A2",
+  "text": "Ayer yo fui a el parque y jugué con mis amigos.",
+  "history": [],
+  "expected": [
+   {
+    "wrong": "a el",
+    "right": "al",
+    "category": "grammar"
+   }
+  ],
+  "traps": [],
+  "expected_corrected": "Ayer yo fui al parque y jugué con mis amigos.",
+  "clean": false
+ },
+ {
+  "id": "v09-es-A2-imperfect",
+  "target": "es-MX",
+  "native": "en",
+  "level": "A2",
+  "text": "Cuando era niño, yo fui a la playa cada verano.",
+  "history": [],
+  "expected": [
+   {
+    "wrong": "fui",
+    "right": "iba",
+    "category": "grammar"
+   }
+  ],
+  "traps": [],
+  "expected_corrected": "Cuando era niño, yo iba a la playa cada verano.",
+  "clean": false
+ },
+ {
+  "id": "v10-es-A2-clean",
+  "target": "es-MX",
+  "native": "en",
+  "level": "A2",
+  "text": "Mañana voy a comprar unos zapatos nuevos para mi madre.",
+  "history": [],
+  "expected": [],
+  "traps": [],
+  "expected_corrected": "Mañana voy a comprar unos zapatos nuevos para mi madre.",
+  "clean": true
+ },
+ {
+  "id": "v11-es-A2-ser-de",
+  "target": "es-MX",
+  "native": "en",
+  "level": "A2",
+  "text": "Yo estoy de México y vivo en Guadalajara.",
+  "history": [],
+  "expected": [
+   {
+    "wrong": "estoy",
+    "right": "soy",
+    "category": "grammar"
+   }
+  ],
+  "traps": [],
+  "expected_corrected": "Yo soy de México y vivo en Guadalajara.",
+  "clean": false
+ },
+ {
+  "id": "v12-es-A2-plural-gender",
+  "target": "es-MX",
+  "native": "en",
+  "level": "A2",
+  "text": "Compré unos manzanas rojas en el mercado.",
+  "history": [],
+  "expected": [
+   {
+    "wrong": "unos manzanas",
+    "right": "unas manzanas",
+    "category": "grammar"
+   }
+  ],
+  "traps": [],
+  "expected_corrected": "Compré unas manzanas rojas en el mercado.",
+  "clean": false
+ },
+ {
+  "id": "v13-es-A2-clean",
+  "target": "es-MX",
+  "native": "en",
+  "level": "A2",
+  "text": "Ayer comí tacos en la taquería con mi amigo; estaban deliciosos.",
+  "history": [],
+  "expected": [],
+  "traps": [],
+  "expected_corrected": "Ayer comí tacos en la taquería con mi amigo; estaban deliciosos.",
+  "clean": true
+ },
+ {
+  "id": "v14-es-A2-accent",
+  "target": "es-MX",
+  "native": "en",
+  "level": "A2",
+  "text": "El sábado voy a ir al cine con mi novia y despues vamos a cenar.",
+  "history": [],
+  "expected": [
+   {
+    "wrong": "despues",
+    "right": "después",
+    "category": "accents"
+   }
+  ],
+  "traps": [],
+  "expected_corrected": "El sábado voy a ir al cine con mi novia y después vamos a cenar.",
+  "clean": false
+ },
+ {
+  "id": "v15-es-B1-si-clause",
+  "target": "es-MX",
+  "native": "en",
+  "level": "B1",
+  "text": "Si tendría más dinero, viajaría por todo el mundo.",
+  "history": [],
+  "expected": [
+   {
+    "wrong": "tendría",
+    "right": "tuviera",
+    "category": "grammar"
+   }
+  ],
+  "traps": [],
+  "expected_corrected": "Si tuviera más dinero, viajaría por todo el mundo.",
+  "clean": false
+ },
+ {
+  "id": "v16-es-B1-subjunctive",
+  "target": "es-MX",
+  "native": "en",
+  "level": "B1",
+  "text": "Es importante que tú estudias todos los días.",
+  "history": [],
+  "expected": [
+   {
+    "wrong": "estudias",
+    "right": "estudies",
+    "category": "grammar"
+   }
+  ],
+  "traps": [],
+  "expected_corrected": "Es importante que tú estudies todos los días.",
+  "clean": false
+ },
+ {
+  "id": "v17-es-B1-clean",
+  "target": "es-MX",
+  "native": "en",
+  "level": "B1",
+  "text": "Me alegro de que vengas a mi fiesta; ¿traes algo de tomar?",
+  "history": [],
+  "expected": [],
+  "traps": [],
+  "expected_corrected": "Me alegro de que vengas a mi fiesta; ¿traes algo de tomar?",
+  "clean": true
+ },
+ {
+  "id": "v18-es-B1-clean-hace",
+  "target": "es-MX",
+  "native": "en",
+  "level": "B1",
+  "text": "Hace dos años que vivo aquí, y todavía no conozco bien la ciudad.",
+  "history": [],
+  "expected": [],
+  "traps": [],
+  "expected_corrected": "Hace dos años que vivo aquí, y todavía no conozco bien la ciudad.",
+  "clean": true
+ },
+ {
+  "id": "v19-es-B1-regional-clean",
+  "target": "es-MX",
+  "native": "en",
+  "level": "B1",
+  "text": "Ahorita no puedo, güey, pero al rato te marco y nos echamos unos tacos.",
+  "history": [],
+  "expected": [],
+  "traps": [
+   "Ahorita",
+   "güey",
+   "al rato",
+   "echamos",
+   "te marco"
+  ],
+  "expected_corrected": "Ahorita no puedo, güey, pero al rato te marco y nos echamos unos tacos.",
+  "clean": true
+ },
+ {
+  "id": "v20-es-B1-por-para",
+  "target": "es-MX",
+  "native": "en",
+  "level": "B1",
+  "text": "Trabajo por una empresa de tecnología en la Ciudad de México.",
+  "history": [],
+  "expected": [
+   {
+    "wrong": "por",
+    "right": "para",
+    "category": "grammar"
+   }
+  ],
+  "traps": [],
+  "expected_corrected": "Trabajo para una empresa de tecnología en la Ciudad de México.",
+  "clean": false
+ },
+ {
+  "id": "v21-es-B1-ojala",
+  "target": "es-MX",
+  "native": "en",
+  "level": "B1",
+  "text": "Ojalá que mañana no llueve.",
+  "history": [],
+  "expected": [
+   {
+    "wrong": "llueve",
+    "right": "llueva",
+    "category": "grammar"
+   }
+  ],
+  "traps": [],
+  "expected_corrected": "Ojalá que mañana no llueva.",
+  "clean": false
+ },
+ {
+  "id": "v22-es-B2-clean",
+  "target": "es-MX",
+  "native": "en",
+  "level": "B2",
+  "text": "Aunque llegué temprano, no pude conseguir entradas para el concierto.",
+  "history": [],
+  "expected": [],
+  "traps": [],
+  "expected_corrected": "Aunque llegué temprano, no pude conseguir entradas para el concierto.",
+  "clean": true
+ },
+ {
+  "id": "v23-es-B2-dudar",
+  "target": "es-MX",
+  "native": "en",
+  "level": "B2",
+  "text": "Dudo que él tiene suficiente experiencia para ese puesto.",
+  "history": [],
+  "expected": [
+   {
+    "wrong": "tiene",
+    "right": "tenga",
+    "category": "grammar"
+   }
+  ],
+  "traps": [],
+  "expected_corrected": "Dudo que él tenga suficiente experiencia para ese puesto.",
+  "clean": false
+ },
+ {
+  "id": "v24-es-B2-debido-a",
+  "target": "es-MX",
+  "native": "en",
+  "level": "B2",
+  "text": "La reunión fue cancelada debido de la lluvia.",
+  "history": [],
+  "expected": [
+   {
+    "wrong": "debido de",
+    "right": "debido a",
+    "category": "grammar"
+   }
+  ],
+  "traps": [],
+  "expected_corrected": "La reunión fue cancelada debido a la lluvia.",
+  "clean": false
+ },
+ {
+  "id": "v25-es-B2-a-pesar",
+  "target": "es-MX",
+  "native": "en",
+  "level": "B2",
+  "text": "A pesar que estaba cansado, terminó el proyecto.",
+  "history": [],
+  "expected": [
+   {
+    "wrong": "A pesar que",
+    "right": "A pesar de que",
+    "category": "grammar"
+   }
+  ],
+  "traps": [],
+  "expected_corrected": "A pesar de que estaba cansado, terminó el proyecto.",
+  "clean": false
+ },
+ {
+  "id": "v26-es-B2-clean",
+  "target": "es-MX",
+  "native": "en",
+  "level": "B2",
+  "text": "Si hubiera sabido, no habría venido.",
+  "history": [],
+  "expected": [],
+  "traps": [],
+  "expected_corrected": "Si hubiera sabido, no habría venido.",
+  "clean": true
+ },
+ {
+  "id": "v27-es-B2-personal-a",
+  "target": "es-MX",
+  "native": "en",
+  "level": "B2",
+  "text": "Ayer fui a ver el médico por el dolor de espalda.",
+  "history": [],
+  "expected": [
+   {
+    "wrong": "ver el médico",
+    "right": "ver al médico",
+    "category": "grammar"
+   }
+  ],
+  "traps": [],
+  "expected_corrected": "Ayer fui a ver al médico por el dolor de espalda.",
+  "clean": false
+ },
+ {
+  "id": "v28-es-B2-clean-apology",
+  "target": "es-MX",
+  "native": "en",
+  "level": "B2",
+  "text": "Le pedí disculpas por haber llegado tarde, pero no me escuchó.",
+  "history": [],
+  "expected": [],
+  "traps": [],
+  "expected_corrected": "Le pedí disculpas por haber llegado tarde, pero no me escuchó.",
+  "clean": true
+ },
+ {
+  "id": "v29-es-C1-clean",
+  "target": "es-MX",
+  "native": "en",
+  "level": "C1",
+  "text": "Por más que lo intentó, no logró convencerlos.",
+  "history": [],
+  "expected": [],
+  "traps": [],
+  "expected_corrected": "Por más que lo intentó, no logró convencerlos.",
+  "clean": true
+ },
+ {
+  "id": "v30-es-C1-habian",
+  "target": "es-MX",
+  "native": "en",
+  "level": "C1",
+  "text": "Habían muchas personas esperando afuera del teatro.",
+  "history": [],
+  "expected": [
+   {
+    "wrong": "Habían",
+    "right": "Había",
+    "category": "grammar"
+   }
+  ],
+  "traps": [
+   "afuera"
+  ],
+  "expected_corrected": "Había muchas personas esperando afuera del teatro.",
+  "clean": false
+ },
+ {
+  "id": "v31-es-C1-cual",
+  "target": "es-MX",
+  "native": "en",
+  "level": "C1",
+  "text": "Esa es la razón por la cuál renuncié.",
+  "history": [],
+  "expected": [
+   {
+    "wrong": "cuál",
+    "right": "cual",
+    "category": "accents"
+   }
+  ],
+  "traps": [],
+  "expected_corrected": "Esa es la razón por la cual renuncié.",
+  "clean": false
+ },
+ {
+  "id": "v32-es-C1-clean",
+  "target": "es-MX",
+  "native": "en",
+  "level": "C1",
+  "text": "No me molestaría que se quedaran unos días más, siempre y cuando avisen con anticipación.",
+  "history": [],
+  "expected": [],
+  "traps": [],
+  "expected_corrected": "No me molestaría que se quedaran unos días más, siempre y cuando avisen con anticipación.",
+  "clean": true
+ },
+ {
+  "id": "v33-es-C1-regional-clean",
+  "target": "es-MX",
+  "native": "en",
+  "level": "C1",
+  "text": "Se me olvidó traerte el libro; ¿te lo llevo mañana, o prefieres que te lo mande por paquetería?",
+  "history": [],
+  "expected": [],
+  "traps": [
+   "Se me olvidó",
+   "por paquetería"
+  ],
+  "expected_corrected": "Se me olvidó traerte el libro; ¿te lo llevo mañana, o prefieres que te lo mande por paquetería?",
+  "clean": true
+ },
+ {
+  "id": "v34-es-C1-clean-concession",
+  "target": "es-MX",
+  "native": "en",
+  "level": "C1",
+  "text": "Los resultados fueron mejores de lo que esperábamos, a pesar de las dificultades iniciales.",
+  "history": [],
+  "expected": [],
+  "traps": [],
+  "expected_corrected": "Los resultados fueron mejores de lo que esperábamos, a pesar de las dificultades iniciales.",
+  "clean": true
+ },
+ {
+  "id": "v35-es-C2-clean",
+  "target": "es-MX",
+  "native": "en",
+  "level": "C2",
+  "text": "Amén de su talento, lo que realmente la distingue es su incansable curiosidad.",
+  "history": [],
+  "expected": [],
+  "traps": [],
+  "expected_corrected": "Amén de su talento, lo que realmente la distingue es su incansable curiosidad.",
+  "clean": true
+ },
+ {
+  "id": "v36-es-C2-regional-clean",
+  "target": "es-MX",
+  "native": "en",
+  "level": "C2",
+  "text": "Con todo y que insistí, no hubo manera de que cediera.",
+  "history": [],
+  "expected": [],
+  "traps": [
+   "Con todo y que"
+  ],
+  "expected_corrected": "Con todo y que insistí, no hubo manera de que cediera.",
+  "clean": true
+ },
+ {
+  "id": "v37-es-C2-quien",
+  "target": "es-MX",
+  "native": "en",
+  "level": "C2",
+  "text": "Me pregunto si habrá sido él quién lo hizo.",
+  "history": [],
+  "expected": [
+   {
+    "wrong": "quién",
+    "right": "quien",
+    "category": "accents"
+   }
+  ],
+  "traps": [],
+  "expected_corrected": "Me pregunto si habrá sido él quien lo hizo.",
+  "clean": false
+ },
+ {
+  "id": "v38-es-C2-si-habria",
+  "target": "es-MX",
+  "native": "en",
+  "level": "C2",
+  "text": "Si lo habría sabido, te lo hubiera dicho.",
+  "history": [],
+  "expected": [
+   {
+    "wrong": "habría",
+    "right": "hubiera",
+    "category": "grammar"
+   }
+  ],
+  "traps": [
+   "te lo hubiera dicho"
+  ],
+  "expected_corrected": "Si lo hubiera sabido, te lo hubiera dicho.",
+  "clean": false
+ },
+ {
+  "id": "v39-es-C2-clean",
+  "target": "es-MX",
+  "native": "en",
+  "level": "C2",
+  "text": "La obra, de la que tanto se habló, resultó ser decepcionante.",
+  "history": [],
+  "expected": [],
+  "traps": [],
+  "expected_corrected": "La obra, de la que tanto se habló, resultó ser decepcionante.",
+  "clean": true
+ },
+ {
+  "id": "v40-ja-A1-clean",
+  "target": "ja",
+  "native": "en",
+  "level": "A1",
+  "text": "わたしは まいあさ コーヒーを のみます。",
+  "history": [],
+  "expected": [],
+  "traps": [],
+  "expected_corrected": "わたしは まいあさ コーヒーを のみます。",
+  "clean": true
+ },
+ {
+  "id": "v41-ja-A1-particle",
+  "target": "ja",
+  "native": "en",
+  "level": "A1",
+  "text": "わたしは にほんごが べんきょうします。",
+  "history": [],
+  "expected": [
+   {
+    "wrong": "が",
+    "right": "を",
+    "category": "grammar"
+   }
+  ],
+  "traps": [],
+  "expected_corrected": "わたしは にほんごを べんきょうします。",
+  "clean": false
+ },
+ {
+  "id": "v42-ja-A1-tense",
+  "target": "ja",
+  "native": "en",
+  "level": "A1",
+  "text": "きのう わたしは がっこうに いきます。",
+  "history": [],
+  "expected": [
+   {
+    "wrong": "いきます",
+    "right": "いきました",
+    "category": "grammar"
+   }
+  ],
+  "traps": [],
+  "expected_corrected": "きのう わたしは がっこうに いきました。",
+  "clean": false
+ },
+ {
+  "id": "v43-ja-A2-adjective-past",
+  "target": "ja",
+  "native": "en",
+  "level": "A2",
+  "text": "このりょうりはおいしいです。でも、すこしたかいでした。",
+  "history": [],
+  "expected": [
+   {
+    "wrong": "たかいでした",
+    "right": "たかかったです",
+    "category": "grammar"
+   }
+  ],
+  "traps": [],
+  "expected_corrected": "このりょうりはおいしいです。でも、すこしたかかったです。",
+  "clean": false
+ },
+ {
+  "id": "v44-ja-A2-clean",
+  "target": "ja",
+  "native": "en",
+  "level": "A2",
+  "text": "きのう ともだちに あいました。いっしょに えいがを みました。",
+  "history": [],
+  "expected": [],
+  "traps": [],
+  "expected_corrected": "きのう ともだちに あいました。いっしょに えいがを みました。",
+  "clean": true
+ },
+ {
+  "id": "v45-ja-A2-clean-te-form",
+  "target": "ja",
+  "native": "en",
+  "level": "A2",
+  "text": "いま てがみを かいています。あとで でんわを します。",
+  "history": [],
+  "expected": [],
+  "traps": [],
+  "expected_corrected": "いま てがみを かいています。あとで でんわを します。",
+  "clean": true
+ },
+ {
+  "id": "v46-ja-B1-clean",
+  "target": "ja",
+  "native": "en",
+  "level": "B1",
+  "text": "もし ひまだったら、いっしょに えいがを みにいきませんか。",
+  "history": [],
+  "expected": [],
+  "traps": [],
+  "expected_corrected": "もし ひまだったら、いっしょに えいがを みにいきませんか。",
+  "clean": true
+ },
+ {
+  "id": "v47-ja-B1-conjugation",
+  "target": "ja",
+  "native": "en",
+  "level": "B1",
+  "text": "かぜを ひいたので、きょうは かいしゃを やすむました。",
+  "history": [],
+  "expected": [
+   {
+    "wrong": "やすむました",
+    "right": "やすみました",
+    "category": "grammar"
+   }
+  ],
+  "traps": [],
+  "expected_corrected": "かぜを ひいたので、きょうは かいしゃを やすみました。",
+  "clean": false
+ },
+ {
+  "id": "v48-ja-B1-giving",
+  "target": "ja",
+  "native": "en",
+  "level": "B1",
+  "text": "せんせいは わたしに ほんを あげました。",
+  "history": [],
+  "expected": [
+   {
+    "wrong": "あげました",
+    "right": "くれました",
+    "category": "grammar"
+   }
+  ],
+  "traps": [],
+  "expected_corrected": "せんせいは わたしに ほんを くれました。",
+  "clean": false
+ },
+ {
+  "id": "v49-ja-B1-clean",
+  "target": "ja",
+  "native": "en",
+  "level": "B1",
+  "text": "あした あめが ふるそうですから、かさを もっていったほうが いいです。",
+  "history": [],
+  "expected": [],
+  "traps": [],
+  "expected_corrected": "あした あめが ふるそうですから、かさを もっていったほうが いいです。",
+  "clean": true
+ },
+ {
+  "id": "v50-ja-B2-clean",
+  "target": "ja",
+  "native": "en",
+  "level": "B2",
+  "text": "お客様がいらっしゃいましたので、部長にお知らせしました。",
+  "history": [],
+  "expected": [],
+  "traps": [],
+  "expected_corrected": "お客様がいらっしゃいましたので、部長にお知らせしました。",
+  "clean": true
+ },
+ {
+  "id": "v51-ja-B2-keigo",
+  "target": "ja",
+  "native": "en",
+  "level": "B2",
+  "text": "社長が私の資料を拝見しました。",
+  "history": [],
+  "expected": [
+   {
+    "wrong": "拝見しました",
+    "right": "ご覧になりました",
+    "category": "grammar"
+   }
+  ],
+  "traps": [],
+  "expected_corrected": "社長が私の資料をご覧になりました。",
+  "clean": false
+ },
+ {
+  "id": "v52-ja-B2-clean",
+  "target": "ja",
+  "native": "en",
+  "level": "B2",
+  "text": "この問題は、思ったより難しくなかったです。",
+  "history": [],
+  "expected": [],
+  "traps": [],
+  "expected_corrected": "この問題は、思ったより難しくなかったです。",
+  "clean": true
+ },
+ {
+  "id": "v53-ja-C1-clean",
+  "target": "ja",
+  "native": "en",
+  "level": "C1",
+  "text": "それにもかかわらず、彼は最後まで諦めなかった。",
+  "history": [],
+  "expected": [],
+  "traps": [],
+  "expected_corrected": "それにもかかわらず、彼は最後まで諦めなかった。",
+  "clean": true
+ }
+]

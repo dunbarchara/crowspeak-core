@@ -37,7 +37,8 @@ class ProviderConfig:
     model: str | None = None
     endpoint: str | None = None
     api_key: str | None = field(default=None, repr=False)  # keep secrets out of logs
-    api_version: str | None = None  # azure only
+    api_version: str | None = None  # azure only; unset uses the v1 route
+    reasoning_effort: str | None = None  # "none", "low", "medium", "high", "xhigh"; model-specific
 
 
 def build_provider(config: ProviderConfig) -> LLMProvider:
@@ -47,18 +48,19 @@ def build_provider(config: ProviderConfig) -> LLMProvider:
         if not (config.endpoint and config.api_key and config.model):
             missing = [f for f in _AZURE_ENV if not getattr(config, f)]
             raise ValueError(f"azure provider config is missing: {', '.join(missing)}")
-        extra = {"api_version": config.api_version} if config.api_version else {}
         return AzureOpenAIProvider(
             endpoint=config.endpoint,
             api_key=config.api_key,
             deployment=config.model,
-            **extra,
+            api_version=config.api_version,
+            reasoning_effort=config.reasoning_effort,
         )
     if kind == "local":
         given = {
             "base_url": config.endpoint,
             "model": config.model,
             "api_key": config.api_key,
+            "reasoning_effort": config.reasoning_effort,
         }
         return LocalOpenAIProvider(**{k: v for k, v in given.items() if v})
     raise ValueError(
@@ -106,6 +108,7 @@ def _config_from_env(
     endpoint: str | None = None,
     api_key: str | None = None,
     api_version: str | None = None,
+    reasoning_effort: str | None = None,
 ) -> ProviderConfig:
     """Read `kind`'s provider-level variables; any given argument replaces its variable."""
     if kind == "azure":
@@ -115,6 +118,7 @@ def _config_from_env(
             endpoint=endpoint or _env("AZURE_OPENAI_ENDPOINT"),
             api_key=api_key or _env("AZURE_OPENAI_API_KEY"),
             api_version=api_version or _env("AZURE_OPENAI_API_VERSION"),
+            reasoning_effort=reasoning_effort or _env("LLM_REASONING_EFFORT"),
         )
         missing = [var for field_, var in _AZURE_ENV.items() if not getattr(config, field_)]
         if missing:
@@ -125,6 +129,7 @@ def _config_from_env(
         model=model or _env("LOCAL_LLM_MODEL"),
         endpoint=endpoint or _env("LOCAL_LLM_BASE_URL"),
         api_key=api_key,
+        reasoning_effort=reasoning_effort or _env("LLM_REASONING_EFFORT"),
     )
 
 
@@ -138,10 +143,11 @@ def providers_from_env(jobs: Iterable[str] = (JOB_NPC, JOB_CORRECTIONS)) -> Prov
 
     `LLM_PROVIDER` selects the default. For each job name in `jobs` (upper-cased, other
     characters replaced by `_`), `LLM_<JOB>_PROVIDER`, `_MODEL`, `_ENDPOINT`, `_API_KEY` and
-    `_API_VERSION` give it its own provider kind and/or settings. Each one that is set
+    `_API_VERSION` and `_REASONING_EFFORT` give it its own provider kind and/or settings. Each one that is set
     replaces just that field; the rest come from the kind's provider-level variables
     (`AZURE_OPENAI_*`, `LOCAL_LLM_*`). A job with none set falls back to the default. Jobs are
     named by the caller rather than discovered, so pass any consumer-defined ones.
+    `LLM_REASONING_EFFORT` sets the effort for every provider that has no own value.
     `_API_VERSION` applies to azure only. For anything richer, use `providers_from_config`.
     """
     default_kind = _default_kind()
@@ -154,6 +160,7 @@ def providers_from_env(jobs: Iterable[str] = (JOB_NPC, JOB_CORRECTIONS)) -> Prov
             "endpoint": _env(f"{prefix}_ENDPOINT"),
             "api_key": _env(f"{prefix}_API_KEY"),
             "api_version": _env(f"{prefix}_API_VERSION"),
+            "reasoning_effort": _env(f"{prefix}_REASONING_EFFORT"),
         }
         if kind is None and not any(overrides.values()):
             continue

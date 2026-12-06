@@ -19,8 +19,10 @@ class LocalOpenAIProvider:
         base_url: str = DEFAULT_BASE_URL,
         model: str = DEFAULT_MODEL,
         api_key: str = "ollama",
+        reasoning_effort: str | None = None,
     ) -> None:
         self._model = model
+        self._reasoning_effort = reasoning_effort
         # Local servers ignore the key, but the client requires a non-empty one.
         self._client = AsyncOpenAI(base_url=base_url, api_key=api_key)
 
@@ -28,8 +30,12 @@ class LocalOpenAIProvider:
         return f"local model={self._model} base_url={self._client.base_url}"
 
     async def stream(self, messages: list[dict]) -> AsyncIterator[str]:
-        async for delta in stream_deltas(self._client, self._model, messages):
+        async for delta in stream_deltas(
+            self._client, self._model, messages, self._reasoning_effort
+        ):
             yield delta
 
     async def complete_json(self, messages: list[dict], schema: dict) -> str:
-        return await complete_json(self._client, self._model, messages, schema)
+        return await complete_json(
+            self._client, self._model, messages, schema, self._reasoning_effort
+        )

@@ -48,7 +48,8 @@ def build_system_prompt(
         parts.append(
             f"You are in a group conversation with {', '.join(group)}. Each of their lines "
             f"begins with the speaker's name. You are replying to {speaker}. Speak only for "
-            "yourself, and do not start your reply with your name."
+            "yourself, and do not start your reply with your name. Do not guess anyone's "
+            "pronouns; use their names."
         )
 
     # Calibrate to whoever's level matters for the language being spoken: an Npc

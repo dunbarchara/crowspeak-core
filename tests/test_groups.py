@@ -158,6 +158,7 @@ async def test_prompts_name_speakers(ana):
     system, *rest = llm.calls[1]
     assert "group conversation with Haru, Ana" in system["content"]
     assert "replying to Ana" in system["content"]
+    assert "Do not guess anyone's pronouns" in system["content"]
     assert rest == [
         {"role": "user", "content": "Ana: first"},
         {"role": "user", "content": "Haru: うん"},

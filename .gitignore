@@ -15,3 +15,6 @@ src/crowspeak_cli/learner.json*
 # Build output
 build/
 dist/
+
+# Eval results (raw requests; see evals/README.md)
+evals/results/

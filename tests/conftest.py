@@ -1,5 +1,6 @@
 import asyncio
 import json
+import os
 
 import pytest
 
@@ -14,6 +15,14 @@ from crowspeak_engine import (
     TurnFinished,
     TurnStarted,
 )
+
+
+@pytest.fixture(autouse=True)
+def _isolated_environment(monkeypatch):
+    """No test sees the developer's provider settings, whether from the shell or a `.env`."""
+    for name in list(os.environ):
+        if name.startswith(("LLM_", "AZURE_OPENAI_", "LOCAL_LLM_", "TYPESAFE_")):
+            monkeypatch.delenv(name)
 
 
 class FakeLLM:
