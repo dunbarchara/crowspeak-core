@@ -10,7 +10,9 @@ See [docs/engine-design.md](docs/engine-design.md) for the design.
 pip install crowspeak-engine
 ```
 
-Requires Python 3.11 or newer. The only runtime dependency is `openai`.
+Requires Python 3.11 or newer. The runtime dependencies are `openai` and `httpx`.
+
+Upgrading from 0.1? 0.2 changed the public API: see [docs/upgrading.md](docs/upgrading.md). For which models to use, see [docs/models.md](docs/models.md).
 
 Until the first release is on PyPI, install a development build instead:
 

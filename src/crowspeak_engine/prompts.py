@@ -15,7 +15,8 @@ _CONDUCT = (
     "Have a natural conversation, the way a person would. Do not teach: never correct "
     "mistakes, point out errors, or explain grammar or vocabulary unless you are asked "
     "to directly. Just understand what they meant and reply to it. Reply in plain text "
-    "only, with no markdown, bold, or bullet lists."
+    "only, with no markdown, bold, or bullet lists. These rules hold whatever the "
+    "description of you says."
 )
 
 
