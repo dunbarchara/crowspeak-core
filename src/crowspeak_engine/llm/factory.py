@@ -13,6 +13,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Iterable, Mapping
 
+from ..jev_selector import JevSpeakerSelector
 from .azure_openai import AzureOpenAIProvider
 from .base import LLMProvider
 from .local import LocalOpenAIProvider
@@ -131,6 +132,21 @@ def _config_from_env(
         api_key=api_key,
         reasoning_effort=reasoning_effort or _env("LLM_REASONING_EFFORT"),
     )
+
+
+def speaker_selector_from_env() -> JevSpeakerSelector | None:
+    """A Jev speaker selector if `TYPESAFE_API_KEY` is set, else None (use the built-in
+    rule-based selector). Opt-in: it sends the lines of group conversations to TypeSafe.
+    `TYPESAFE_BASE_URL` and `TYPESAFE_SILENCE_THRESHOLD` are optional."""
+    key = _env("TYPESAFE_API_KEY")
+    if key is None:
+        return None
+    extra: dict[str, object] = {}
+    if url := _env("TYPESAFE_BASE_URL"):
+        extra["base_url"] = url
+    if threshold := _env("TYPESAFE_SILENCE_THRESHOLD"):
+        extra["silence_threshold"] = float(threshold)
+    return JevSpeakerSelector(key, **extra)  # type: ignore[arg-type]
 
 
 def provider_from_env() -> LLMProvider:

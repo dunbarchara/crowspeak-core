@@ -18,8 +18,11 @@ from crowspeak_engine import (
 
 
 @pytest.fixture(autouse=True)
-def _isolated_environment(monkeypatch):
-    """No test sees the developer's provider settings, whether from the shell or a `.env`."""
+def _isolated_environment(monkeypatch, request):
+    """No test sees the developer's provider settings, whether from the shell or a `.env`.
+    Tests marked `live` are the exception: they exist to use the real credentials."""
+    if request.node.get_closest_marker("live"):
+        return
     for name in list(os.environ):
         if name.startswith(("LLM_", "AZURE_OPENAI_", "LOCAL_LLM_", "TYPESAFE_")):
             monkeypatch.delenv(name)
