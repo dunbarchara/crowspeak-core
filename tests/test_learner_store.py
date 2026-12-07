@@ -1,7 +1,9 @@
+import dataclasses
+
 import pytest
+from conftest import new_session, talk
 
 from crowspeak_engine import (
-    Engine,
     Features,
     InMemoryLearnerStore,
     InteractionPrefs,
@@ -91,24 +93,26 @@ def test_store_holds_serialized_data():
     assert loaded is not store.load("learner-1")
 
 
-def test_learner_features_are_defaults_under_session_and_conversation(llm):
+def test_learner_features_are_defaults_under_the_conversation(llm):
     learner = _full_learner()
-    session = Engine(llm).start_session(learner)
-    conv = session.converse()
+    session = new_session(llm, learner)
+    conv = talk(session)
     assert conv.resolved_features().expression is True
 
-    session.set_features(Features(expression=False))
+    conv.set_features(Features(expression=False))
     assert conv.resolved_features().expression is False
 
-    conv.set_features(Features(expression=True))
+    conv.set_features(Features(corrections=True))
+    # not set in the override, so the learner's default still applies
     assert conv.resolved_features().expression is True
-    # not set at any override layer, so the learner's default still applies
-    assert conv.resolved_features().corrections is False
+    assert conv.resolved_features().corrections is True
 
 
-def test_learner_prefs_fill_fields_a_session_override_leaves_unset(llm):
-    learner = _full_learner()
-    session = Engine(llm).start_session(learner, InteractionPrefs(learner_input_language="es-MX"))
-    assert session.converse().resolve() == ("es-MX", "es-MX")
-    session.set_prefs(InteractionPrefs(npc_response_language="en"))
-    assert session.converse().resolve() == ("en", "en")
+def test_learner_prefs_fill_fields_a_conversation_override_leaves_unset(llm):
+    learner = dataclasses.replace(
+        _full_learner(), prefs=InteractionPrefs(learner_input_language="es-MX")
+    )
+    conv = talk(new_session(llm, learner))
+    assert conv.resolve() == ("es-MX", "es-MX")
+    conv.set_prefs(InteractionPrefs(npc_response_language="en"))
+    assert conv.resolve() == ("es-MX", "en")

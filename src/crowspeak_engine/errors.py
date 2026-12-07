@@ -7,3 +7,7 @@ class ConstraintError(ValueError):
 
 class UnsupportedSchemaVersion(ValueError):
     """Persisted data was written by a newer engine than this one understands."""
+
+
+class QueueFull(RuntimeError):
+    """The conversation already has the most messages it will hold while a reply is going."""

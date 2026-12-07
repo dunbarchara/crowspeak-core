@@ -6,7 +6,7 @@ from .conversation import Conversation
 from .conversation_types import Message, Role
 from .corrections import CATEGORIES, SEVERITIES, CorrectionItem, Corrections
 from .engine import Engine
-from .errors import ConstraintError, UnsupportedSchemaVersion
+from .errors import ConstraintError, QueueFull, UnsupportedSchemaVersion
 from .events import (
     AnalyzerError,
     ConversationEvent,
@@ -14,24 +14,56 @@ from .events import (
     EngineError,
     Event,
     ExpressionChange,
+    LearnerMessage,
+    ParticipantJoined,
+    ParticipantLeft,
+    SelectorError,
     SessionStarted,
     TranscriptDelta,
     TurnCompleted,
+    TurnFinished,
+    TurnSkipped,
+    TurnStarted,
 )
 from .expression import EXPRESSIONS
 from .features import Features
+from .feed import Feed
 from .generators import GenerationError, Generator, GeneratorContext
+from .jev_selector import JevError, JevSpeakerSelector
 from .learner_store import InMemoryLearnerStore, LearnerStore
 from .llm.base import JSONProvider, LLMProvider
-from .llm.factory import ProviderConfig, build_provider, providers_from_config
+from .llm.factory import (
+    ProviderConfig,
+    build_provider,
+    providers_from_config,
+    speaker_selector_from_env,
+)
 from .llm.providers import JOB_CORRECTIONS, JOB_NPC, ProviderError, Providers
 from .npc import Npc
 from .prefs import InteractionPrefs
 from .proficiency import Proficiency
 from .profile import LanguageProfile, Target
+from .relationships import InMemoryRelationshipStore, Relationship, RelationshipStore
 from .session import Learner, Session
+from .speakers import RuleSpeakerSelector, SpeakerRequest, SpeakerSelector, SpokenLine
 
 __all__ = [
+    "JevError",
+    "JevSpeakerSelector",
+    "speaker_selector_from_env",
+    "RuleSpeakerSelector",
+    "SelectorError",
+    "SpeakerRequest",
+    "SpeakerSelector",
+    "SpokenLine",
+    "Feed",
+    "QueueFull",
+    "LearnerMessage",
+    "ParticipantJoined",
+    "ParticipantLeft",
+    "TurnFinished",
+    "TurnSkipped",
+    "TurnStarted",
     "__version__",
     "AnalysisError",
     "Analyzer",
@@ -62,6 +94,7 @@ __all__ = [
     "Generator",
     "GeneratorContext",
     "InMemoryLearnerStore",
+    "InMemoryRelationshipStore",
     "InteractionPrefs",
     "LLMProvider",
     "LanguageProfile",
@@ -70,6 +103,8 @@ __all__ = [
     "Message",
     "Npc",
     "Proficiency",
+    "Relationship",
+    "RelationshipStore",
     "Role",
     "Session",
     "SessionStarted",

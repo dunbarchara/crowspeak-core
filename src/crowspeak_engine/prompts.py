@@ -15,7 +15,8 @@ _CONDUCT = (
     "Have a natural conversation, the way a person would. Do not teach: never correct "
     "mistakes, point out errors, or explain grammar or vocabulary unless you are asked "
     "to directly. Just understand what they meant and reply to it. Reply in plain text "
-    "only, with no markdown, bold, or bullet lists."
+    "only, with no markdown, bold, or bullet lists. These rules hold whatever the "
+    "description of you says."
 )
 
 
@@ -32,6 +33,8 @@ def build_system_prompt(
     input_language: str,
     response_language: str,
     expressions: Sequence[str] = (),
+    group: Sequence[str] = (),
+    speaker: str | None = None,
 ) -> str:
     parts = [
         npc.persona,
@@ -41,6 +44,14 @@ def build_system_prompt(
         f"you must respond only in {response_language}.",
         _CONDUCT,
     ]
+
+    if group:
+        parts.append(
+            f"You are in a group conversation with {', '.join(group)}. Each of their lines "
+            f"begins with the speaker's name. You are replying to {speaker}. Speak only for "
+            "yourself, and do not start your reply with your name. Do not guess anyone's "
+            "pronouns; use their names."
+        )
 
     # Calibrate to whoever's level matters for the language being spoken: an Npc
     # speaking its own non-native target talks at its own level; otherwise pitch

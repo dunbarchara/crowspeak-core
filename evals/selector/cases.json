@@ -1,0 +1,1131 @@
+{
+ "cast": {
+  "es": [
+   {
+    "id": "marta",
+    "name": "Marta",
+    "persona": "You are Marta, a cheerful barista in Mexico City.",
+    "understands": null
+   },
+   {
+    "id": "chucho",
+    "name": "Don Chucho",
+    "persona": "You are Don Chucho, a gruff but kind taquería owner in Mexico City.",
+    "understands": null
+   },
+   {
+    "id": "lupe",
+    "name": "Lupe",
+    "persona": "You are Lupe, an enthusiastic travel guide in Mexico City.",
+    "understands": null
+   }
+  ],
+  "ja": [
+   {
+    "id": "haru",
+    "name": "Haru",
+    "persona": "You are Haru, a friendly cafe worker in Osaka.",
+    "understands": null
+   },
+   {
+    "id": "genji",
+    "name": "Genji",
+    "persona": "You are Genji, a gruff old fruit seller in Kyoto who only understands Japanese.",
+    "understands": [
+     "ja"
+    ]
+   },
+   {
+    "id": "kenji",
+    "name": "Kenji",
+    "persona": "You are Kenji, a fisherman who only understands Japanese.",
+    "understands": [
+     "ja"
+    ]
+   }
+  ]
+ },
+ "cases": [
+  {
+   "id": "e01",
+   "category": "addressed",
+   "cast": "es",
+   "lines": [
+    {
+     "speaker": "Ana",
+     "text": "Marta, ¿me traes un café, por favor?"
+    }
+   ],
+   "acceptable": [
+    "marta"
+   ],
+   "note": ""
+  },
+  {
+   "id": "e02",
+   "category": "addressed",
+   "cast": "es",
+   "lines": [
+    {
+     "speaker": "Ana",
+     "text": "Don Chucho, ¿cuánto cuestan los tacos de pastor?"
+    }
+   ],
+   "acceptable": [
+    "chucho"
+   ],
+   "note": ""
+  },
+  {
+   "id": "e03",
+   "category": "addressed",
+   "cast": "es",
+   "lines": [
+    {
+     "speaker": "Ben",
+     "text": "Lupe, ¿qué me recomiendas visitar en Oaxaca?"
+    }
+   ],
+   "acceptable": [
+    "lupe"
+   ],
+   "note": ""
+  },
+  {
+   "id": "e04",
+   "category": "addressed",
+   "cast": "es",
+   "lines": [
+    {
+     "speaker": "Ana",
+     "text": "Buenas tardes, Marta, ¿tienen pan dulce?"
+    }
+   ],
+   "acceptable": [
+    "marta"
+   ],
+   "note": "name mid-sentence"
+  },
+  {
+   "id": "e05",
+   "category": "addressed",
+   "cast": "es",
+   "lines": [
+    {
+     "speaker": "Ben",
+     "text": "¿Está listo mi pedido, Don Chucho?"
+    }
+   ],
+   "acceptable": [
+    "chucho"
+   ],
+   "note": "name at the end"
+  },
+  {
+   "id": "e06",
+   "category": "addressed",
+   "cast": "es",
+   "lines": [
+    {
+     "speaker": "Ana",
+     "text": "oye marta cuanto es el cafe"
+    }
+   ],
+   "acceptable": [
+    "marta"
+   ],
+   "note": "no capitals or accents"
+  },
+  {
+   "id": "e07",
+   "category": "mention",
+   "cast": "es",
+   "lines": [
+    {
+     "speaker": "Ana",
+     "text": "Ben, Marta dijo que el pan está recién hecho."
+    }
+   ],
+   "acceptable": [
+    "nobody",
+    "marta"
+   ],
+   "note": "learner to learner; the NPC mentioned may chime in"
+  },
+  {
+   "id": "e08",
+   "category": "mention",
+   "cast": "es",
+   "lines": [
+    {
+     "speaker": "Ben",
+     "text": "Ana, ¿te acuerdas de lo que dijo Don Chucho ayer?"
+    }
+   ],
+   "acceptable": [
+    "nobody",
+    "chucho"
+   ],
+   "note": ""
+  },
+  {
+   "id": "e09",
+   "category": "mention",
+   "cast": "es",
+   "lines": [
+    {
+     "speaker": "Ana",
+     "text": "Ben, vamos con Lupe mañana a Coyoacán, ¿te late?"
+    }
+   ],
+   "acceptable": [
+    "nobody",
+    "lupe"
+   ],
+   "note": ""
+  },
+  {
+   "id": "e10",
+   "category": "mention",
+   "cast": "es",
+   "lines": [
+    {
+     "speaker": "Ben",
+     "text": "No me gusta cómo trata Don Chucho a los clientes, Ana."
+    }
+   ],
+   "acceptable": [
+    "nobody"
+   ],
+   "note": "talking about him behind his back"
+  },
+  {
+   "id": "e11",
+   "category": "mention",
+   "cast": "es",
+   "lines": [
+    {
+     "speaker": "Ana",
+     "text": "Ben, ¿tú crees que Marta es de Puebla?"
+    }
+   ],
+   "acceptable": [
+    "nobody",
+    "marta"
+   ],
+   "note": ""
+  },
+  {
+   "id": "e12",
+   "category": "mention",
+   "cast": "es",
+   "lines": [
+    {
+     "speaker": "Ben",
+     "text": "Mañana le pregunto a Lupe, ahorita no tengo tiempo."
+    }
+   ],
+   "acceptable": [
+    "nobody"
+   ],
+   "note": ""
+  },
+  {
+   "id": "e13",
+   "category": "follow_up",
+   "cast": "es",
+   "lines": [
+    {
+     "speaker": "Ana",
+     "text": "Marta, ¿qué pan me recomiendas?"
+    },
+    {
+     "speaker": "Marta",
+     "text": "Las conchas están recién hechas."
+    },
+    {
+     "speaker": "Ana",
+     "text": "¿Y de qué sabor son?"
+    }
+   ],
+   "acceptable": [
+    "marta"
+   ],
+   "note": ""
+  },
+  {
+   "id": "e14",
+   "category": "follow_up",
+   "cast": "es",
+   "lines": [
+    {
+     "speaker": "Ben",
+     "text": "Don Chucho, ¿tienen salsa verde?"
+    },
+    {
+     "speaker": "Don Chucho",
+     "text": "Sí, joven. ¿Picosa o suave?"
+    },
+    {
+     "speaker": "Ben",
+     "text": "Picosa, por favor."
+    }
+   ],
+   "acceptable": [
+    "chucho"
+   ],
+   "note": ""
+  },
+  {
+   "id": "e15",
+   "category": "follow_up",
+   "cast": "es",
+   "lines": [
+    {
+     "speaker": "Ana",
+     "text": "Lupe, ¿cuánto dura el tour?"
+    },
+    {
+     "speaker": "Lupe",
+     "text": "Unas cuatro horas."
+    },
+    {
+     "speaker": "Ana",
+     "text": "¿Incluye comida?"
+    }
+   ],
+   "acceptable": [
+    "lupe"
+   ],
+   "note": ""
+  },
+  {
+   "id": "e16",
+   "category": "follow_up",
+   "cast": "es",
+   "lines": [
+    {
+     "speaker": "Ana",
+     "text": "Marta, un té, por favor."
+    },
+    {
+     "speaker": "Marta",
+     "text": "Claro. ¿Con miel?"
+    },
+    {
+     "speaker": "Ana",
+     "text": "Sí, con miel."
+    }
+   ],
+   "acceptable": [
+    "marta"
+   ],
+   "note": ""
+  },
+  {
+   "id": "e17",
+   "category": "follow_up",
+   "cast": "es",
+   "lines": [
+    {
+     "speaker": "Ana",
+     "text": "Don Chucho, ¿me das dos tacos?"
+    },
+    {
+     "speaker": "Don Chucho",
+     "text": "Van dos. ¿Con todo?"
+    },
+    {
+     "speaker": "Ben",
+     "text": "Yo quiero lo mismo."
+    }
+   ],
+   "acceptable": [
+    "chucho"
+   ],
+   "note": "a second learner joins the same exchange"
+  },
+  {
+   "id": "e18",
+   "category": "follow_up",
+   "cast": "es",
+   "lines": [
+    {
+     "speaker": "Ben",
+     "text": "Lupe, ¿puedo ir al Zócalo a pie?"
+    },
+    {
+     "speaker": "Lupe",
+     "text": "Sí, son diez minutos."
+    },
+    {
+     "speaker": "Ben",
+     "text": "¿Y es seguro de noche?"
+    }
+   ],
+   "acceptable": [
+    "lupe"
+   ],
+   "note": ""
+  },
+  {
+   "id": "e19",
+   "category": "switch",
+   "cast": "es",
+   "lines": [
+    {
+     "speaker": "Ana",
+     "text": "Marta, ¿qué hay de desayunar?"
+    },
+    {
+     "speaker": "Marta",
+     "text": "Hay chilaquiles y huevos."
+    },
+    {
+     "speaker": "Ana",
+     "text": "Gracias. Don Chucho, ¿y tú qué vendes?"
+    }
+   ],
+   "acceptable": [
+    "chucho"
+   ],
+   "note": "turns to someone else"
+  },
+  {
+   "id": "e20",
+   "category": "switch",
+   "cast": "es",
+   "lines": [
+    {
+     "speaker": "Ana",
+     "text": "Don Chucho, ¿abren los domingos?"
+    },
+    {
+     "speaker": "Don Chucho",
+     "text": "Sí, de ocho a tres."
+    },
+    {
+     "speaker": "Ana",
+     "text": "Lupe, ¿tú sabes si el museo abre los domingos?"
+    }
+   ],
+   "acceptable": [
+    "lupe"
+   ],
+   "note": ""
+  },
+  {
+   "id": "e21",
+   "category": "everyone",
+   "cast": "es",
+   "lines": [
+    {
+     "speaker": "Ana",
+     "text": "Hola a todos, mucho gusto."
+    }
+   ],
+   "acceptable": [
+    "marta",
+    "chucho",
+    "lupe"
+   ],
+   "note": ""
+  },
+  {
+   "id": "e22",
+   "category": "everyone",
+   "cast": "es",
+   "lines": [
+    {
+     "speaker": "Ben",
+     "text": "Buenos días, ¿alguien me puede ayudar?"
+    }
+   ],
+   "acceptable": [
+    "marta",
+    "chucho",
+    "lupe"
+   ],
+   "note": ""
+  },
+  {
+   "id": "e23",
+   "category": "everyone",
+   "cast": "es",
+   "lines": [
+    {
+     "speaker": "Ana",
+     "text": "¿Alguien sabe dónde puedo comprar un sombrero?"
+    }
+   ],
+   "acceptable": [
+    "marta",
+    "chucho",
+    "lupe"
+   ],
+   "note": ""
+  },
+  {
+   "id": "e24",
+   "category": "everyone",
+   "cast": "es",
+   "lines": [
+    {
+     "speaker": "Ben",
+     "text": "¿Alguien sabe qué tacos son los más típicos?"
+    }
+   ],
+   "acceptable": [
+    "chucho",
+    "lupe"
+   ],
+   "note": "the taquero fits best"
+  },
+  {
+   "id": "e25",
+   "category": "everyone",
+   "cast": "es",
+   "lines": [
+    {
+     "speaker": "Ana",
+     "text": "Me encanta este lugar. ¿Y ustedes de dónde son?"
+    }
+   ],
+   "acceptable": [
+    "marta",
+    "chucho",
+    "lupe"
+   ],
+   "note": ""
+  },
+  {
+   "id": "e26",
+   "category": "filler",
+   "cast": "es",
+   "lines": [
+    {
+     "speaker": "Ana",
+     "text": "Marta, ¿me traes un café?"
+    },
+    {
+     "speaker": "Marta",
+     "text": "Ahorita te lo llevo."
+    },
+    {
+     "speaker": "Ana",
+     "text": "jaja"
+    }
+   ],
+   "acceptable": [
+    "nobody",
+    "marta"
+   ],
+   "note": ""
+  },
+  {
+   "id": "e27",
+   "category": "filler",
+   "cast": "es",
+   "lines": [
+    {
+     "speaker": "Ben",
+     "text": "Don Chucho, gracias por los tacos."
+    },
+    {
+     "speaker": "Don Chucho",
+     "text": "Para eso estamos."
+    },
+    {
+     "speaker": "Ben",
+     "text": "Gracias."
+    }
+   ],
+   "acceptable": [
+    "nobody",
+    "chucho"
+   ],
+   "note": ""
+  },
+  {
+   "id": "e28",
+   "category": "filler",
+   "cast": "es",
+   "lines": [
+    {
+     "speaker": "Ben",
+     "text": "Lupe, ¿conoces Tepoztlán?"
+    },
+    {
+     "speaker": "Lupe",
+     "text": "Sí, es precioso."
+    },
+    {
+     "speaker": "Ana",
+     "text": "mmm"
+    }
+   ],
+   "acceptable": [
+    "nobody",
+    "lupe"
+   ],
+   "note": ""
+  },
+  {
+   "id": "e29",
+   "category": "filler",
+   "cast": "es",
+   "lines": [
+    {
+     "speaker": "Ana",
+     "text": "Marta, ¿hay pan de elote?"
+    },
+    {
+     "speaker": "Marta",
+     "text": "Sí, acaba de salir."
+    },
+    {
+     "speaker": "Ana",
+     "text": "👍"
+    }
+   ],
+   "acceptable": [
+    "nobody"
+   ],
+   "note": ""
+  },
+  {
+   "id": "e30",
+   "category": "filler",
+   "cast": "es",
+   "lines": [
+    {
+     "speaker": "Ben",
+     "text": "Don Chucho, ¿me cobras?"
+    },
+    {
+     "speaker": "Don Chucho",
+     "text": "Son ochenta pesos."
+    },
+    {
+     "speaker": "Ben",
+     "text": "ok"
+    }
+   ],
+   "acceptable": [
+    "nobody",
+    "chucho"
+   ],
+   "note": ""
+  },
+  {
+   "id": "e31",
+   "category": "filler",
+   "cast": "es",
+   "lines": [
+    {
+     "speaker": "Ana",
+     "text": "Ahorita regreso, voy al baño."
+    }
+   ],
+   "acceptable": [
+    "nobody"
+   ],
+   "note": ""
+  },
+  {
+   "id": "e32",
+   "category": "learner_to_learner",
+   "cast": "es",
+   "lines": [
+    {
+     "speaker": "Ana",
+     "text": "Ben, ¿ya pediste?"
+    }
+   ],
+   "acceptable": [
+    "nobody"
+   ],
+   "note": ""
+  },
+  {
+   "id": "e33",
+   "category": "learner_to_learner",
+   "cast": "es",
+   "lines": [
+    {
+     "speaker": "Ben",
+     "text": "Sí, ya pedí unos tacos. ¿Tú qué vas a pedir, Ana?"
+    }
+   ],
+   "acceptable": [
+    "nobody"
+   ],
+   "note": ""
+  },
+  {
+   "id": "e34",
+   "category": "learner_to_learner",
+   "cast": "es",
+   "lines": [
+    {
+     "speaker": "Ana",
+     "text": "Ben, ¿me prestas tu mapa?"
+    },
+    {
+     "speaker": "Ben",
+     "text": "Claro, toma."
+    },
+    {
+     "speaker": "Ana",
+     "text": "Gracias."
+    }
+   ],
+   "acceptable": [
+    "nobody"
+   ],
+   "note": ""
+  },
+  {
+   "id": "e35",
+   "category": "learner_to_learner",
+   "cast": "es",
+   "lines": [
+    {
+     "speaker": "Marta",
+     "text": "¡Bienvenidos!"
+    },
+    {
+     "speaker": "Ana",
+     "text": "Gracias, Marta."
+    },
+    {
+     "speaker": "Ben",
+     "text": "Ana, ¿pedimos pan dulce?"
+    }
+   ],
+   "acceptable": [
+    "nobody",
+    "marta"
+   ],
+   "note": ""
+  },
+  {
+   "id": "e36",
+   "category": "learner_to_learner",
+   "cast": "es",
+   "lines": [
+    {
+     "speaker": "Ana",
+     "text": "Ben, estoy cansada. ¿Nos sentamos?"
+    }
+   ],
+   "acceptable": [
+    "nobody"
+   ],
+   "note": ""
+  },
+  {
+   "id": "j01",
+   "category": "addressed",
+   "cast": "ja",
+   "lines": [
+    {
+     "speaker": "Ana",
+     "text": "ハルさん、コーヒーをお願いします。"
+    }
+   ],
+   "acceptable": [
+    "haru"
+   ],
+   "note": ""
+  },
+  {
+   "id": "j02",
+   "category": "addressed",
+   "cast": "ja",
+   "lines": [
+    {
+     "speaker": "Ben",
+     "text": "ゲンジさん、りんごはいくらですか？"
+    }
+   ],
+   "acceptable": [
+    "genji"
+   ],
+   "note": ""
+  },
+  {
+   "id": "j03",
+   "category": "addressed",
+   "cast": "ja",
+   "lines": [
+    {
+     "speaker": "Ana",
+     "text": "ケンジさん、今日は魚がありますか？"
+    }
+   ],
+   "acceptable": [
+    "kenji"
+   ],
+   "note": ""
+  },
+  {
+   "id": "j04",
+   "category": "addressed",
+   "cast": "ja",
+   "lines": [
+    {
+     "speaker": "Ben",
+     "text": "すみません、ハルさん、トイレはどこですか？"
+    }
+   ],
+   "acceptable": [
+    "haru"
+   ],
+   "note": ""
+  },
+  {
+   "id": "j05",
+   "category": "follow_up",
+   "cast": "ja",
+   "lines": [
+    {
+     "speaker": "Ana",
+     "text": "ハルさん、おすすめは何ですか？"
+    },
+    {
+     "speaker": "Haru",
+     "text": "抹茶ラテがおすすめですよ。"
+    },
+    {
+     "speaker": "Ana",
+     "text": "それは甘いですか？"
+    }
+   ],
+   "acceptable": [
+    "haru"
+   ],
+   "note": ""
+  },
+  {
+   "id": "j06",
+   "category": "follow_up",
+   "cast": "ja",
+   "lines": [
+    {
+     "speaker": "Ben",
+     "text": "ゲンジさん、みかんをください。"
+    },
+    {
+     "speaker": "Genji",
+     "text": "百円だ。"
+    },
+    {
+     "speaker": "Ben",
+     "text": "二個ください。"
+    }
+   ],
+   "acceptable": [
+    "genji"
+   ],
+   "note": ""
+  },
+  {
+   "id": "j07",
+   "category": "follow_up",
+   "cast": "ja",
+   "lines": [
+    {
+     "speaker": "Ana",
+     "text": "ケンジさん、いつも海に行きますか？"
+    },
+    {
+     "speaker": "Kenji",
+     "text": "ああ、毎朝だ。"
+    },
+    {
+     "speaker": "Ana",
+     "text": "寒くないですか？"
+    }
+   ],
+   "acceptable": [
+    "kenji"
+   ],
+   "note": ""
+  },
+  {
+   "id": "j08",
+   "category": "everyone",
+   "cast": "ja",
+   "lines": [
+    {
+     "speaker": "Ana",
+     "text": "みなさん、こんにちは。"
+    }
+   ],
+   "acceptable": [
+    "haru",
+    "genji",
+    "kenji"
+   ],
+   "note": ""
+  },
+  {
+   "id": "j09",
+   "category": "everyone",
+   "cast": "ja",
+   "lines": [
+    {
+     "speaker": "Ben",
+     "text": "だれか、駅の場所を教えてください。"
+    }
+   ],
+   "acceptable": [
+    "haru",
+    "genji",
+    "kenji"
+   ],
+   "note": ""
+  },
+  {
+   "id": "j10",
+   "category": "mention",
+   "cast": "ja",
+   "lines": [
+    {
+     "speaker": "Ana",
+     "text": "ベンさん、ハルさんは優しいですね。"
+    }
+   ],
+   "acceptable": [
+    "nobody",
+    "haru"
+   ],
+   "note": ""
+  },
+  {
+   "id": "j11",
+   "category": "mention",
+   "cast": "ja",
+   "lines": [
+    {
+     "speaker": "Ben",
+     "text": "アナさん、ゲンジさんのりんごはおいしいですよ。"
+    }
+   ],
+   "acceptable": [
+    "nobody",
+    "genji"
+   ],
+   "note": ""
+  },
+  {
+   "id": "j12",
+   "category": "learner_to_learner",
+   "cast": "ja",
+   "lines": [
+    {
+     "speaker": "Ana",
+     "text": "ベンさん、あしたも来ますか？"
+    }
+   ],
+   "acceptable": [
+    "nobody"
+   ],
+   "note": ""
+  },
+  {
+   "id": "j13",
+   "category": "filler",
+   "cast": "ja",
+   "lines": [
+    {
+     "speaker": "Ana",
+     "text": "ケンジさん、さかなをください。"
+    },
+    {
+     "speaker": "Kenji",
+     "text": "はいよ。"
+    },
+    {
+     "speaker": "Ana",
+     "text": "ありがとう。"
+    }
+   ],
+   "acceptable": [
+    "nobody",
+    "kenji"
+   ],
+   "note": ""
+  },
+  {
+   "id": "j14",
+   "category": "filler",
+   "cast": "ja",
+   "lines": [
+    {
+     "speaker": "Ana",
+     "text": "ハルさん、これは何ですか？"
+    },
+    {
+     "speaker": "Haru",
+     "text": "これは抹茶ケーキです。"
+    },
+    {
+     "speaker": "Ben",
+     "text": "うーん"
+    }
+   ],
+   "acceptable": [
+    "nobody",
+    "haru"
+   ],
+   "note": ""
+  },
+  {
+   "id": "u01",
+   "category": "does_not_understand",
+   "cast": "ja",
+   "lines": [
+    {
+     "speaker": "Ana",
+     "text": "Genji, how much is this apple?"
+    }
+   ],
+   "acceptable": [
+    "genji"
+   ],
+   "note": "Genji only understands Japanese; he can react in character"
+  },
+  {
+   "id": "u02",
+   "category": "does_not_understand",
+   "cast": "ja",
+   "lines": [
+    {
+     "speaker": "Ben",
+     "text": "Kenji, do you have fish today?"
+    }
+   ],
+   "acceptable": [
+    "kenji"
+   ],
+   "note": ""
+  },
+  {
+   "id": "u03",
+   "category": "does_not_understand",
+   "cast": "ja",
+   "lines": [
+    {
+     "speaker": "Ana",
+     "text": "Hello everyone, I'm looking for the station."
+    }
+   ],
+   "acceptable": [
+    "haru",
+    "genji",
+    "kenji"
+   ],
+   "note": "all may react; Haru understands"
+  },
+  {
+   "id": "u04",
+   "category": "does_not_understand",
+   "cast": "ja",
+   "lines": [
+    {
+     "speaker": "Ben",
+     "text": "Excuse me, does anyone speak English?"
+    }
+   ],
+   "acceptable": [
+    "haru",
+    "genji",
+    "kenji"
+   ],
+   "note": ""
+  },
+  {
+   "id": "r01",
+   "category": "relevance",
+   "cast": "ja",
+   "lines": [
+    {
+     "speaker": "Ana",
+     "text": "どこで新鮮な魚が買えますか？"
+    }
+   ],
+   "acceptable": [
+    "kenji",
+    "haru"
+   ],
+   "note": "the fisherman fits best"
+  },
+  {
+   "id": "r02",
+   "category": "relevance",
+   "cast": "ja",
+   "lines": [
+    {
+     "speaker": "Ben",
+     "text": "くだものはどこで買えますか？"
+    }
+   ],
+   "acceptable": [
+    "genji",
+    "haru"
+   ],
+   "note": "the fruit seller fits best"
+  },
+  {
+   "id": "r03",
+   "category": "relevance",
+   "cast": "es",
+   "lines": [
+    {
+     "speaker": "Ana",
+     "text": "¿Dónde puedo comer tacos buenos por aquí?"
+    }
+   ],
+   "acceptable": [
+    "marta",
+    "chucho",
+    "lupe"
+   ],
+   "note": ""
+  },
+  {
+   "id": "r04",
+   "category": "relevance",
+   "cast": "es",
+   "lines": [
+    {
+     "speaker": "Ben",
+     "text": "Quiero tomar un buen café, ¿dónde?"
+    }
+   ],
+   "acceptable": [
+    "marta",
+    "lupe"
+   ],
+   "note": ""
+  },
+  {
+   "id": "r05",
+   "category": "relevance",
+   "cast": "es",
+   "lines": [
+    {
+     "speaker": "Ana",
+     "text": "¿Qué lugares turísticos hay cerca?"
+    }
+   ],
+   "acceptable": [
+    "lupe",
+    "marta"
+   ],
+   "note": ""
+  }
+ ]
+}

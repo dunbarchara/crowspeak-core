@@ -27,3 +27,10 @@ class Message:
     # Feedback on a learner message. None = not analyzed; an empty result = nothing found.
     # Never sent to the NPC's LLM.
     corrections: Corrections | None = None
+    # Who wrote it (a learner id or an npc id), who could see it, which conversation it
+    # belongs to, and when (Unix epoch seconds, which are UTC; from the session clock). The audience is fixed when the
+    # message is created; later joiners never see it. Not part of equality: `timestamp`.
+    author_id: str = ""
+    audience: frozenset[str] = frozenset()
+    conversation_id: str = ""
+    timestamp: float = field(default=0.0, compare=False)

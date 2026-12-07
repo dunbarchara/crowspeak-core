@@ -10,7 +10,9 @@ See [docs/engine-design.md](docs/engine-design.md) for the design.
 pip install crowspeak-engine
 ```
 
-Requires Python 3.11 or newer. The only runtime dependency is `openai`.
+Requires Python 3.11 or newer. The runtime dependencies are `openai` and `httpx`.
+
+Upgrading from 0.1? 0.2 changed the public API: see [docs/upgrading.md](docs/upgrading.md). For which models to use, see [docs/models.md](docs/models.md).
 
 Until the first release is on PyPI, install a development build instead:
 
@@ -32,28 +34,36 @@ minor release may change the public API ([stability policy](docs/engine-design.m
 import asyncio
 
 from crowspeak_engine import (
-    Engine, LanguageProfile, Learner, Proficiency, ProviderConfig, Providers, Target,
-    TranscriptDelta, build_provider,
+    Engine, LanguageProfile, Learner, Npc, Proficiency, ProviderConfig, Providers, Target,
+    TranscriptDelta, TurnFinished, build_provider,
 )
 
 provider = build_provider(ProviderConfig(kind="local"))  # any OpenAI-compatible server
 engine = Engine(providers=Providers(default=provider))
 learner = Learner(LanguageProfile(native="en", target=Target("es-MX", Proficiency.A2)))
-conversation = engine.start_session(learner).converse()
+session = engine.start_session()
+session.join(learner)
+session.add_npc(Npc.default(native_language="es-MX"))  # a generic partner
+conversation = session.converse(learner.id, "default")
 
 
 async def main() -> None:
-    async for event in conversation.send_text("Hola, ¿cómo estás?"):
+    feed = session.subscribe(learner.id)  # the only way events arrive
+    await conversation.send_text(learner.id, "Hola, ¿cómo estás?")  # submits only
+    async for event in feed:
         if isinstance(event, TranscriptDelta):
             print(event.text, end="")
+        elif isinstance(event, TurnFinished):
+            break
+    await session.close()
 
 
 asyncio.run(main())
 ```
 
 The engine does no I/O of its own: you pass it a configured provider (explicitly, as above, or
-with `providers_from_env()` in `crowspeak_engine.llm` for scripts and tests) and it yields
-events. Saving learners is also yours to do: `Learner.to_dict()` / `Learner.from_dict()` plus the
+with `providers_from_env()` in `crowspeak_engine.llm` for scripts and tests) and delivers
+events on each learner's feed. Saving learners is also yours to do: `Learner.to_dict()` / `Learner.from_dict()` plus the
 `LearnerStore` protocol. See [docs/engine-design.md](docs/engine-design.md).
 
 ### Developing the engine alongside a consumer
@@ -90,7 +100,7 @@ The first run asks a few setup questions and saves them to `src/crowspeak_cli/le
 (gitignored, plain JSON you can read and edit). Later runs load it. Use `--reset` to run setup
 again and `--profile PATH` to use another file.
 
-Configure a provider with environment variables; see `.env.example`. The default provider
+Configure a provider with environment variables; see `.env.example`. For which models to use, see `docs/models.md`. The default provider
 is Azure AI Foundry using your own endpoint and key. A local OpenAI-compatible server such as
 Ollama also works (`LLM_PROVIDER=local`).
 

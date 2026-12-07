@@ -2,14 +2,22 @@
 
 from __future__ import annotations
 
+import time
+from collections.abc import Callable
 from typing import Any, TypeVar
 
-from .features import Features
 from .generators import GenerationError, Generator, GeneratorContext, validate
 from .llm.base import LLMProvider
 from .llm.providers import JOB_CORRECTIONS, Providers
-from .prefs import InteractionPrefs
-from .session import Learner, Session
+from .relationships import RelationshipStore
+from .session import (
+    DEFAULT_CORRECTIONS_TIMEOUT,
+    DEFAULT_RESUME_WINDOW,
+    DEFAULT_SELECTOR_TIMEOUT,
+    Learner,
+    Session,
+)
+from .speakers import SpeakerSelector
 
 T = TypeVar("T")
 
@@ -43,11 +51,26 @@ class Engine:
 
     def start_session(
         self,
-        learner: Learner,
-        prefs: InteractionPrefs | None = None,
-        features: Features | None = None,
+        *,
+        relationships: RelationshipStore | None = None,
+        resume_window: float = DEFAULT_RESUME_WINDOW,
+        clock: Callable[[], float] = time.time,
+        corrections_timeout: float = DEFAULT_CORRECTIONS_TIMEOUT,
+        speaker_selector: SpeakerSelector | None = None,
+        selector_timeout: float = DEFAULT_SELECTOR_TIMEOUT,
     ) -> Session:
-        return Session(learner, self._providers, prefs, features)
+        """A new, empty session: add learners with `join` and NPCs with `add_npc`.
+        `resume_window` is how many seconds after its last message a one-on-one can be
+        resumed; `clock` (Unix epoch seconds, default `time.time`) is injectable for tests."""
+        return Session(
+            self._providers,
+            relationships=relationships,
+            resume_window=resume_window,
+            clock=clock,
+            corrections_timeout=corrections_timeout,
+            speaker_selector=speaker_selector,
+            selector_timeout=selector_timeout,
+        )
 
     async def generate(self, generator: Generator[T], learner: Learner, **params: Any) -> T:
         """Run a structured job that isn't part of a conversation. The generator's `job`

@@ -51,7 +51,7 @@ def resolve_prefs(
 ) -> tuple[str, str]:
     """Return (input_language, response_language).
 
-    `prefs` is ordered most specific first (conversation, then session). Unset
+    `prefs` is ordered most specific first (conversation, then learner). Unset
     values fall back to a natural default that respects the Npc's constraints;
     explicit values that violate them raise ConstraintError.
     """
